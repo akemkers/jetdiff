@@ -11,10 +11,11 @@ The state around the diff: the changed files in the repo, the file being shown, 
 | Owns                                                                                                    | Module    |
 | ------------------------------------------------------------------------------------------------------- | --------- |
 | The repo source: what is selected in the commit list, the changed files and the file being shown. Reading it again on each trigger, and which file is selected afterwards | `repo_source` |
+| The repos a repo source is read from, one or those in a workspace, with each repo's name in front of its paths | `repos` |
 | The two files of a File pair, read again on a source reload                                            | `file_pair` |
 | From the content git gives to `FileDiff`: binary file, too big, identical content and syntax          | `content` |
 | The file tree's rows and cursor, and folders being open or closed                                       | `files`   |
-| The commit list's rows (Branch with its slices under it), cursor and selection, and the age like "3 hours ago" | `commits` |
+| The commit list's rows (Branch with its slices under it, and in a workspace the workspace with each repo under it), cursor and selection, and the age like "3 hours ago" | `commits` |
 | Rollback and `file:line` for the cursor's line: what is rolled back, or why it can't be               | `actions` |
 | The keys in the keymap bar and in the help on `?`                                                     | `help`    |
 | The keys outside the diff: switching files, moving focus, the side panel, source reload, help, zoom and quit | `keys`    |
@@ -43,7 +44,7 @@ The crate starts no threads and has no timers. Work that takes time comes as a j
 ```rust
 use jetdiff_app::{Applied, RepoSource, Show, Watcher};
 
-// A folder, with the commit list. A commit is `RepoSource::commit(dir, rev)`, a PR `RepoSource::pull_request(repo)`
+// A folder, with the commit list. A workspace is `RepoSource::open_workspace(dir, repos)`. A commit is `RepoSource::commit(dir, rev)`, a PR `RepoSource::pull_request(repo)`
 let (mut repo_source, mut commits) = RepoSource::open(Path::new("."))?;
 let mut selected = repo_source.first();
 
@@ -55,14 +56,14 @@ match repo_source.load(selected) {
 }
 
 // The watcher is asked every `watcher::POLL`
-let watcher = Watcher::new(repo_source.repo())?;
+let watcher = Watcher::new(repo_source.repos())?;
 if let Some(change) = watcher.take() {
     // Also `select`, `rolled_back` and `source_reload`, each with its own trigger
     let job = repo_source.changed_on_disk(change);   // Send, can run on another thread
     let read = job.run();
     match repo_source.apply(read) {
-        Applied::Done { branch_name, commits: own_commits, selected: row, file, .. } => {
-            commits.set_commits(branch_name, own_commits, row);
+        Applied::Done { histories, selected: row, file, .. } => {
+            commits.set_commits(histories, row);
             selected = file;
         }
         Applied::Failed { selected: row, brief } => commits.set_selected(row),

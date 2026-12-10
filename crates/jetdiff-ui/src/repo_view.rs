@@ -101,7 +101,7 @@ impl RepoView {
                 this.read(job, cx);
             }));
             commit_list = Some(list);
-            match Watcher::new(repo_source.repo(), cx, Self::changed_on_disk) {
+            match Watcher::new(repo_source.repos(), cx, Self::changed_on_disk) {
                 Ok(w) => watcher = Some(w),
                 Err(e) => {
                     let brief = Notification::warning(format!("Can't watch for file changes: {e}"));
@@ -197,8 +197,7 @@ impl RepoView {
                     .update(cx, |slot, cx| slot.show_brief(brief, cx));
             }
             Applied::Done {
-                branch_name,
-                history,
+                histories,
                 selected,
                 changed_files,
                 file,
@@ -206,7 +205,7 @@ impl RepoView {
             } => {
                 if let Some(list) = &self.commits {
                     list.update(cx, |commit_list, cx| {
-                        commit_list.set_commits(branch_name, history, selected, cx)
+                        commit_list.set_commits(histories, selected, cx)
                     });
                 }
                 if let Some(changed_files) = changed_files {

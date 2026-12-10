@@ -8,10 +8,9 @@ use gpui::{
     Resource, ScrollStrategy, SharedString, UniformListScrollHandle, Window, div, img, prelude::*,
     px, relative, uniform_list,
 };
-use jetdiff_app::{CommitRow, Commits, LOCAL_CHANGES, Selected, age};
-use jetdiff_git::History;
+use jetdiff_app::{CommitRow, Commits, LOCAL_CHANGES, RepoHistory, Selected, age};
 
-use crate::icons::branch_icon;
+use crate::icons::{branch_icon, folder_icon};
 use crate::list::{GAP, ListKey, PAD_LEFT, PAD_RIGHT, TEXT_SIZE, list_key, selection_and_cursor};
 use crate::settings::Settings;
 use crate::text::{FAMILY, SANS};
@@ -51,12 +50,11 @@ impl CommitList {
 
     pub fn set_commits(
         &mut self,
-        branch_name: Option<String>,
-        history: History,
+        histories: Vec<RepoHistory>,
         selected: Selected,
         cx: &mut Context<Self>,
     ) {
-        self.commits.set_commits(branch_name, history, selected);
+        self.commits.set_commits(histories, selected);
         cx.notify();
     }
 
@@ -117,6 +115,7 @@ impl CommitList {
     ) -> impl IntoElement + use<> {
         let s = |v: f32| px(v * self.scale);
         let (text, age, font_family) = match self.commits.row(i) {
+            CommitRow::Workspace(label) => (SharedString::from(label.to_owned()), None, SANS),
             CommitRow::Branch(label) => (SharedString::from(label.to_owned()), None, FAMILY),
             CommitRow::LocalChanges => (LOCAL_CHANGES.into(), None, SANS),
             CommitRow::Commit(commit) => (
@@ -163,7 +162,7 @@ impl CommitList {
             }))
     }
 
-    /// The branch icon on Branch. Under it one line through the slices, with a dot per commit, and a
+    /// The folder icon on the workspace, and the branch icon on Branch. Under Branch one line through the slices, with a dot per commit, and a
     /// ring for Local changes. The ring is filled with the row's background, so it covers the line.
     ///
     /// GPUI rounds the layout to device pixels, so the line and the dot are whole device pixels
@@ -187,9 +186,14 @@ impl CommitList {
             .items_center()
             .justify_center();
         let row = self.commits.row(i);
-        if let CommitRow::Branch(_) = row {
-            // Explicitly Embedded, otherwise GPUI reads `branch.svg` as a URI and fetches it over HTTP
-            let icon = ImageSource::Resource(Resource::Embedded(branch_icon().into()));
+        let icon = match row {
+            CommitRow::Workspace(_) => Some(folder_icon()),
+            CommitRow::Branch(_) => Some(branch_icon()),
+            CommitRow::LocalChanges | CommitRow::Commit(_) => None,
+        };
+        if let Some(icon) = icon {
+            // Explicitly Embedded, otherwise GPUI reads the SVG's name as a URI and fetches it over HTTP
+            let icon = ImageSource::Resource(Resource::Embedded(icon.into()));
             return lane.child(img(icon).size(s(LANE_WIDTH)));
         }
         let palette = theme.palette;
@@ -218,7 +222,7 @@ impl CommitList {
             }
         });
         lane.when(is_commit, |lane| lane.child(up()))
-            .when(i + 1 < self.commits.len(), |lane| lane.child(down()))
+            .when(self.commits.line_below(i), |lane| lane.child(down()))
             .child(dot)
     }
 }

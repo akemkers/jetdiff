@@ -1,9 +1,8 @@
 //! Runs `jetdiff_app::Watcher` on the GPUI executor.
 
 use gpui::{Context, Task};
-use jetdiff_app::DiskChange;
 use jetdiff_app::watcher::{POLL, Watcher as Inner};
-use jetdiff_git::Repo;
+use jetdiff_app::{DiskChange, Repos};
 
 pub struct Watcher {
     _poll: Task<()>,
@@ -11,11 +10,11 @@ pub struct Watcher {
 
 impl Watcher {
     pub fn new<T: 'static>(
-        repo: &Repo,
+        repos: &Repos,
         cx: &mut Context<T>,
         on_change: impl Fn(&mut T, DiskChange, &mut Context<T>) + 'static,
     ) -> Result<Self, String> {
-        let inner = Inner::new(repo)?;
+        let inner = Inner::new(repos)?;
         let poll = cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(POLL).await;

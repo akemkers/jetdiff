@@ -54,10 +54,10 @@ impl RepoView {
             same || walkthrough.view.read(cx).is_writing()
         });
         if !reuse {
-            let repo = self.repo_source.repo().clone();
+            let repos = self.repo_source.repos().clone();
             let files = changed_files.to_vec();
             let (description, scale) = (what.clone(), self.scale);
-            let view = cx.new(|cx| WalkthroughView::new(repo, files, description, scale, cx));
+            let view = cx.new(|cx| WalkthroughView::new(repos, files, description, scale, cx));
             let events = cx.subscribe_in(&view, window, Self::walkthrough_event);
             let redraw = cx.observe(&view, |_, _, cx| cx.notify());
             self.walkthrough = Some(OpenWalkthrough {
@@ -267,7 +267,7 @@ impl RepoView {
     fn what(&self, cx: &gpui::App) -> String {
         match &self.commits {
             Some(commits) => commits.read(cx).describe_selected(),
-            None => format!("The change in {}", self.repo_source.repo().name()),
+            None => format!("The change in {}", self.repo_source.repos().name()),
         }
     }
 }
