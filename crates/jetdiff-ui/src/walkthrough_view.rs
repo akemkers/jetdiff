@@ -19,11 +19,11 @@ use gpui::{
     App, Context, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render, ScrollHandle, Task,
     Window, div, point, prelude::*, px,
 };
+use jetdiff_app::Repos;
 use jetdiff_app::walkthrough::cache::Cache;
 use jetdiff_app::walkthrough::digest::CONTEXT;
 use jetdiff_app::walkthrough::{Digest, FileContent, Job, Page, Reading, Walkthrough};
 use jetdiff_files::ChangedFile;
-use jetdiff_git::Repo;
 use jetdiff_viewmodel::metrics::FONT_SIZE;
 use jetdiff_viewmodel::{ScrollAnimator, ScrollState, SplitShare, UnifiedDiff};
 
@@ -136,7 +136,7 @@ impl WalkthroughView {
     /// Reads `changed_files` in the background. A walkthrough written before for the same code is
     /// shown at once.
     pub fn new(
-        repo: Repo,
+        repos: Repos,
         changed_files: Vec<ChangedFile>,
         what: String,
         scale: f32,
@@ -145,7 +145,7 @@ impl WalkthroughView {
         let load = cx.spawn(async move |this, cx| {
             let digest = cx
                 .background_executor()
-                .spawn(async move { Digest::read(&repo, &changed_files) })
+                .spawn(async move { Digest::read(&repos, &changed_files) })
                 .await;
             this.update(cx, |view, cx| view.loaded(digest, cx)).ok();
         });

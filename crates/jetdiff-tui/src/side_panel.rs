@@ -27,6 +27,8 @@ const MIN_COMMITS_HEIGHT: u16 = 3;
 
 /// Stands for the branch icon without a Nerd Font.
 const BRANCH_MARK: &str = " ⎇ ";
+/// Stands for the folder icon on the workspace without a Nerd Font.
+const WORKSPACE_MARK: &str = " ▣ ";
 
 /// The columns in a row in the tree: margin, indent per level, the arrow in front of a folder (or the same
 /// space in front of a file), and the edge to the right of the side panel.
@@ -396,6 +398,14 @@ impl SidePanel {
             };
             let mut spans = vec![Span::raw(" ".repeat(INDENT * commits.indent(i)))];
             match commits.row(i) {
+                CommitRow::Workspace(label) => {
+                    if self.icons {
+                        spans.extend([Span::raw(" "), icon(folder_icon())]);
+                    } else {
+                        spans.push(Span::styled(WORKSPACE_MARK, graph));
+                    }
+                    spans.push(Span::raw(label.to_owned()));
+                }
                 CommitRow::Branch(label) => {
                     if self.icons {
                         spans.extend([Span::raw(" "), icon(branch_icon())]);

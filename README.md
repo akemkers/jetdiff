@@ -53,7 +53,7 @@ jetdiff [--tui] [<folder> | <commit> | <pr-link> | <left-side> <right-side>]
 ```
 
 - No arguments: everything on the current branch that isn't on its base branch, committed or not, including new files. Compared with the merge base, as in a pull request. The base branch is `origin/HEAD`, else `main`, else `master`
-- `<folder>`: the same, for the repo or worktree the folder is in
+- `<folder>`: the same, for the repo or worktree the folder is in. A folder that is not in a repo, with repos in its subfolders, is shown as a [workspace](#workspaces)
 - `<commit>`: the commit against its parent, e.g. `HEAD~2`
 - `<pr-link>`: a pull request on GitHub, e.g. `https://github.com/owner/repo/pull/12`. Run it in the repo the PR belongs to. Requires `gh`
 - `<left-side> <right-side>`: two files, the old one first
@@ -64,6 +64,12 @@ The side panel on the left has the changed files. For a branch, the commit list 
 The diff updates by itself when files change on disk or you commit, rebase or switch branch. `r` reloads by hand.
 
 Syntax colors for Kotlin, Java, TypeScript/TSX/JavaScript, Rust, Go, Python, Lua, JSON, YAML, TOML, XML, Markdown, SQL and Dockerfile.
+
+## Workspaces
+
+A task often spans several repos. Started in a folder that is not a repo itself, with repos as its subfolders, jetdiff shows them together: each repo's branch against its own base branch, in one file tree with each repo as a folder at the top. Repos without changes are left out of the tree. The same works without arguments from inside such a folder.
+
+The commit list has the workspace at the top, which is every repo together. Under it each repo has its own branch, Local changes and the branch's own commits, so one repo can be looked at alone. Rollback, the walkthrough and reloading when files change work across the repos.
 
 ## Walkthrough
 

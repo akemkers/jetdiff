@@ -12,11 +12,12 @@ pub mod notification;
 pub mod notification_slot;
 pub mod overlay_slot;
 pub mod repo_source;
+pub mod repos;
 pub mod walkthrough;
 pub mod watcher;
 
 pub use actions::{RollbackRequest, cursor_location, rollback_request};
-pub use commits::{CommitRow, Commits, LOCAL_CHANGES, Selected, age};
+pub use commits::{CommitRow, Commits, LOCAL_CHANGES, RepoHistory, Selected, age};
 pub use config::Config;
 pub use content::{build_diff, empty_diff};
 pub use file_pair::FilePair;
@@ -26,6 +27,7 @@ pub use notification::{Notification, NotificationLevel};
 pub use notification_slot::{NotificationSlot, Progress, SlotContent};
 pub use overlay_slot::{Overlay, OverlaySlot};
 pub use repo_source::{Applied, ReadJob, RepoRead, RepoSource, Show, Shown};
+pub use repos::Repos;
 pub use watcher::{DiskChange, Watcher};
 
 /// The row the cursor moves to, within `len` rows.

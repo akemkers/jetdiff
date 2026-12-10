@@ -3,18 +3,19 @@
 mod read;
 mod show;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use jetdiff_files::{ChangedFile, Tree};
 use jetdiff_git::Repo;
 
 use crate::actions::RollbackRequest;
-use crate::commits::{Commits, Selected};
+use crate::commits::{Commits, RepoHistory, Selected};
 use crate::content::build_diff;
 use crate::notification::Notification;
+use crate::repos::Repos;
 use crate::watcher::DiskChange;
-use read::{Opened, Trigger};
+use read::{Opened, RepoRoot, Trigger};
 pub use read::{ReadJob, RepoRead};
 pub use show::{Applied, Show, Shown};
 
@@ -27,7 +28,7 @@ struct ShownFile {
 }
 
 pub struct RepoSource {
-    repo: Repo,
+    repos: Repos,
     opened: Opened,
     /// What the commit list has selected. A commit or pull request opened directly has no commit list,
     /// and is only read again on a source reload.
@@ -51,12 +52,13 @@ impl RepoSource {
     }
 
     fn without_commit_list(repo: Repo, opened: Opened) -> Result<Self, String> {
-        let changed_files = repo.changed_files()?;
+        let repos = Repos::one(repo);
+        let changed_files = repos.changed_files()?;
         Ok(Self {
-            repo,
+            repos,
             opened,
-            selected: Selected::Branch,
-            last_read_selected: Selected::Branch,
+            selected: Selected::branch(),
+            last_read_selected: Selected::branch(),
             changed_files: changed_files.into(),
             shown: None,
         })
@@ -65,33 +67,60 @@ impl RepoSource {
     /// The repo or worktree `dir` is in, with the commit list. Starts on Branch, or on Local changes
     /// when the branch has no commits of its own.
     pub fn open(dir: &Path) -> Result<(Self, Commits), String> {
+        let root = RepoRoot {
+            name: None,
+            folder: dir.to_owned(),
+        };
+        let (source, histories) = Self::open_branch(vec![root])?;
+        let mut commits = histories.into_iter();
+        let commits = match commits.next() {
+            Some(history) => Commits::new(history.branch_name, history.history),
+            None => Commits::new(None, Default::default()),
+        };
+        Ok((source, commits))
+    }
+
+    /// Branch in each of `repos`, the repos in the workspace `dir`, in one file tree. Starts on the
+    /// workspace, with the repos under it in the commit list.
+    pub fn open_workspace(dir: &Path, repos: Vec<PathBuf>) -> Result<(Self, Commits), String> {
+        let roots = repos
+            .into_iter()
+            .map(|folder| RepoRoot {
+                name: Some(folder_name(&folder)),
+                folder,
+            })
+            .collect();
+        let (source, histories) = Self::open_branch(roots)?;
+        Ok((source, Commits::workspace(folder_name(dir), histories)))
+    }
+
+    fn open_branch(roots: Vec<RepoRoot>) -> Result<(Self, Vec<RepoHistory>), String> {
+        let opened = Opened::Branch(roots);
         let job = ReadJob {
-            root: dir.to_owned(),
-            opened: Opened::Branch,
-            selected: Selected::Branch,
+            opened: opened.clone(),
+            selected: Selected::branch(),
             trigger: Trigger::SelectionChanged,
         };
         let RepoRead {
             selected,
-            repo,
+            repos,
             changed_files,
-            branch_name,
-            history,
+            histories,
             ..
         } = job.run()?;
         let source = Self {
-            repo,
-            opened: Opened::Branch,
+            repos,
+            opened,
             selected: selected.clone(),
             last_read_selected: selected,
             changed_files: changed_files.into(),
             shown: None,
         };
-        Ok((source, Commits::new(branch_name, history)))
+        Ok((source, histories))
     }
 
-    pub fn repo(&self) -> &Repo {
-        &self.repo
+    pub fn repos(&self) -> &Repos {
+        &self.repos
     }
 
     pub fn changed_files(&self) -> &Rc<[ChangedFile]> {
@@ -130,7 +159,6 @@ impl RepoSource {
 
     fn read(&self, trigger: Trigger) -> ReadJob {
         ReadJob {
-            root: self.repo.root().to_owned(),
             opened: self.opened.clone(),
             selected: self.selected.clone(),
             trigger,
@@ -141,10 +169,9 @@ impl RepoSource {
         let RepoRead {
             trigger,
             selected,
-            repo,
+            repos,
             changed_files,
-            branch_name,
-            history,
+            histories,
         } = match read {
             Ok(read) => read,
             Err(error) => {
@@ -156,7 +183,7 @@ impl RepoSource {
             }
         };
         // Files are only counted when the working tree is read again as the same source. A commit doesn't change.
-        let same_source = selected == self.last_read_selected && repo.reads_working_tree();
+        let same_source = selected == self.last_read_selected && repos.reads_working_tree();
         let touched = match &trigger {
             Trigger::FilesChanged(paths) if same_source => {
                 jetdiff_files::touched(&self.changed_files, &changed_files, paths)
@@ -172,7 +199,7 @@ impl RepoSource {
             self.shown = None;
         }
         let shown_path = self.shown().map(|file| file.path.clone());
-        self.repo = repo;
+        self.repos = repos;
         self.selected = selected.clone();
         self.last_read_selected = selected.clone();
         let changed = (*changed_files != *self.changed_files).then(|| {
@@ -190,8 +217,7 @@ impl RepoSource {
             (_, n) => Some(Notification::info(format!("{n} files changed"))),
         };
         Applied::Done {
-            branch_name,
-            history,
+            histories,
             selected,
             changed_files: changed,
             file,
@@ -206,12 +232,12 @@ impl RepoSource {
                 pinned: Notification::info("No changed files"),
             };
         };
-        let content = self.repo.read(&changed_file);
+        let content = self.repos.read(&changed_file);
         self.show(changed_file, content)
     }
 
     fn show(&mut self, file: ChangedFile, content: Result<[String; 2], String>) -> Show {
-        let can_rollback = self.repo.can_rollback();
+        let can_rollback = self.repos.can_rollback();
         let shown = Some(ShownFile {
             file: file.clone(),
             content: content.clone(),
@@ -245,11 +271,21 @@ impl RepoSource {
             return None;
         };
         Some(
-            self.repo
+            self.repos
                 .rollback(&file, request.lines.clone(), &request.before)
                 .map(|after| self.show(file, Ok([left_side, after]))),
         )
     }
+}
+
+/// The folder's own name, also for `.`.
+fn folder_name(folder: &Path) -> String {
+    let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
+    folder
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 #[cfg(test)]

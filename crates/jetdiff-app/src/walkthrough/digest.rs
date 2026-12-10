@@ -8,10 +8,10 @@ use std::fmt::Write;
 use std::rc::Rc;
 
 use jetdiff_files::{ChangedFile, FileStatus};
-use jetdiff_git::Repo;
 use jetdiff_viewmodel::{FileDiff, Side, UnifiedDiff};
 
 use crate::content::build_diff;
+use crate::repos::Repos;
 use generated::is_generated;
 
 /// Unchanged lines around each hunk, as in `git diff`.
@@ -71,10 +71,10 @@ impl Digest {
     }
 
     /// Reads every file from git or disk, so it is run on another thread.
-    pub fn read(repo: &Repo, changed_files: &[ChangedFile]) -> Self {
+    pub fn read(repos: &Repos, changed_files: &[ChangedFile]) -> Self {
         let files = changed_files
             .iter()
-            .map(|file| (file.clone(), repo.read(file)))
+            .map(|file| (file.clone(), repos.read(file)))
             .collect();
         Self::new(files)
     }

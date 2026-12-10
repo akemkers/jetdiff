@@ -2,7 +2,8 @@
 //!
 //! Without arguments, Branch is shown: everything on the branch against where it branched off the
 //! base branch, with Local changes and the branch's commits in the commit list. A folder does the
-//! same there. With one commit, it is shown against its parent.
+//! same there. A folder that is not in a repo, with repos in its subfolders, is a workspace: Branch
+//! in each repo, in one file tree. With one commit, it is shown against its parent.
 //! A PR link is fetched into the repo you are in. The settings
 //! are in the config file; see `config.rs` in `jetdiff-app`. `--tui` shows the diff in the terminal.
 
@@ -22,7 +23,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use jetdiff_app::{Commits, FilePair, RepoSource, config};
-use jetdiff_git::{PullRequest, Repo};
+use jetdiff_git::{PullRequest, Repo, workspace_repos};
 use jetdiff_viewmodel::FileDiff;
 
 enum Source {
@@ -109,13 +110,18 @@ fn read_source(source: &Source) -> Result<(Content, String), String> {
             (RepoSource::pull_request(repo)?, None, pull_request_title)
         }
         Source::Branch(dir) => {
+            if let Some(repos) = workspace_repos(dir) {
+                let (repo_source, commits) = RepoSource::open_workspace(dir, repos)?;
+                let title = commits.branch_label();
+                return Ok((Content::Repo(Box::new(repo_source), Some(commits)), title));
+            }
             let (repo_source, commits) = RepoSource::open(dir)?;
-            let title = commits.branch_label().to_owned();
+            let title = commits.branch_label();
             (repo_source, Some(commits), title)
         }
     };
     // Several windows open at the same time must be told apart in the title
-    let title = format!("{}: {title}", repo_source.repo().name());
+    let title = format!("{}: {title}", repo_source.repos().name());
     Ok((Content::Repo(Box::new(repo_source), commits), title))
 }
 

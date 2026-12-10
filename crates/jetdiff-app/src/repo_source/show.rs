@@ -3,10 +3,9 @@
 use std::rc::Rc;
 
 use jetdiff_files::ChangedFile;
-use jetdiff_git::History;
 use jetdiff_viewmodel::FileDiff;
 
-use crate::commits::Selected;
+use crate::commits::{RepoHistory, Selected};
 use crate::notification::Notification;
 
 pub enum Applied {
@@ -17,8 +16,7 @@ pub enum Applied {
     },
     Done {
         /// For the commit list, which shows what was read.
-        branch_name: Option<String>,
-        history: History,
+        histories: Vec<RepoHistory>,
         selected: Selected,
         /// Only when the list has changed.
         changed_files: Option<Rc<[ChangedFile]>>,

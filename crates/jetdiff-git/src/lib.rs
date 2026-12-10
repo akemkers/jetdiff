@@ -5,6 +5,7 @@ mod branch;
 mod git_dirs;
 #[cfg(test)]
 mod temp_repo;
+mod workspace;
 
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -16,6 +17,7 @@ use jetdiff_files::{ChangedFile, FileStatus};
 
 use branch::BranchLog;
 pub use git_dirs::GitDirs;
+pub use workspace::workspace_repos;
 
 /// The commits in the commit list.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
