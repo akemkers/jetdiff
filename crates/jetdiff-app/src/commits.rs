@@ -449,5 +449,11 @@ mod tests {
             Selected::local_changes().in_repo("gone").within(&histories),
             Selected::branch()
         );
+        // Merged into the base branch and checked out there, the commit has no row anymore
+        let merged = vec![in_repo("api", "main", earlier(&["c"]))];
+        assert_eq!(
+            Selected::commit("c").in_repo("api").within(&merged),
+            Selected::branch().in_repo("api")
+        );
     }
 }
