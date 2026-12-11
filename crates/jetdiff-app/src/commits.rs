@@ -204,18 +204,21 @@ impl Commits {
         self.lay_out();
     }
 
+    /// Nothing moves while the list is empty, as in a workspace where no repo has changes.
     pub fn move_cursor(&mut self, down: bool) -> usize {
         let row = match self.row_of(&self.cursor) {
             Some(row) => step(row, down, self.len()),
             None => 0,
         };
-        self.cursor = self.selected_at(row);
+        if let Some(selected) = self.selected_at(row) {
+            self.cursor = selected;
+        }
         row
     }
 
-    /// `Some` when the selection changed.
+    /// `Some` when the selection changed. `None` for a row past the end.
     pub fn select(&mut self, row: usize) -> Option<Selected> {
-        let selected = self.selected_at(row);
+        let selected = self.selected_at(row)?;
         self.cursor = selected.clone();
         if selected == self.selected {
             return None;
@@ -248,8 +251,8 @@ impl Commits {
         self.rows.iter().position(|row| row.selected == selected)
     }
 
-    fn selected_at(&self, row: usize) -> Selected {
-        self.rows[row].selected.clone()
+    fn selected_at(&self, row: usize) -> Option<Selected> {
+        self.rows.get(row).map(|row| row.selected.clone())
     }
 }
 
@@ -491,6 +494,17 @@ mod tests {
             Selected::branch(),
         );
         assert_eq!(commits.len(), 2);
+    }
+
+    #[test]
+    fn a_workspace_without_changes_has_nothing_to_select() {
+        let mut clean = in_repo("docs", "main", earlier(&[]));
+        clean.has_changes = Some(false);
+        let mut commits = Commits::workspace("work".into(), vec![clean]);
+        assert!(commits.is_empty());
+        assert_eq!(commits.move_cursor(true), 0);
+        assert_eq!(commits.select_at_cursor(), None);
+        assert_eq!(commits.select(commits.row_next_to_selected(true)), None);
     }
 
     #[test]
