@@ -105,8 +105,7 @@ impl Commits {
         }
     }
 
-    /// In levels. The slices sit one level under Branch, and in a workspace Branch one level under
-    /// the workspace.
+    /// In levels. The slices sit one level under Branch.
     pub fn indent(&self, row: usize) -> usize {
         self.rows[row].indent
     }
@@ -415,12 +414,12 @@ mod tests {
             subjects(&commits),
             [
                 (0, "workspace work".into()),
-                (1, "branch api · feature".into()),
-                (2, LOCAL_CHANGES.into()),
-                (2, "a".into()),
+                (0, "branch api · feature".into()),
+                (1, LOCAL_CHANGES.into()),
+                (1, "a".into()),
                 // Only own commits, and Branch is kept without them
-                (1, "branch web · main".into()),
-                (2, LOCAL_CHANGES.into()),
+                (0, "branch web · main".into()),
+                (1, LOCAL_CHANGES.into()),
             ]
         );
         assert!(commits.is_selected(0));

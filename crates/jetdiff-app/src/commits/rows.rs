@@ -35,8 +35,9 @@ pub(super) fn repo_rows(history: &RepoHistory) -> Vec<Row> {
     rows
 }
 
-/// The workspace at the top. Under it each repo's Branch, with its slices under that. Only own
-/// commits, since the newest commits of every repo would bury the rest.
+/// The workspace at the top. Under it each repo's Branch at the same level, so each repo reads as in
+/// a repo of its own, with its slices one level in. Only own commits, since the newest commits of
+/// every repo would bury the rest.
 pub(super) fn workspace_rows(workspace: &str, histories: &[RepoHistory]) -> Vec<Row> {
     let mut rows = vec![Row {
         kind: RowKind::Workspace(workspace.to_owned()),
@@ -46,8 +47,8 @@ pub(super) fn workspace_rows(workspace: &str, histories: &[RepoHistory]) -> Vec<
     for history in histories {
         let name = history.name.as_deref().unwrap_or_default();
         let label = format!("{name} · {}", branch_label(history));
-        rows.push(branch_row(history, label, 1));
-        rows.extend(slice_rows(history, 2));
+        rows.push(branch_row(history, label, 0));
+        rows.extend(slice_rows(history, 1));
     }
     rows
 }
