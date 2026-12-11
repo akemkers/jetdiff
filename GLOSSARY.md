@@ -170,7 +170,7 @@ The files in the current source, grouped in folders, each with its file status. 
 _Avoid_: changes tree, file list
 
 **Commit list**:
-Branch at the top, with Local changes and the branch's own commits under it as its slices, to pick between. On the base branch without own commits, Local changes and the newest commits on HEAD, since Branch would be the same as Local changes. In a workspace, the workspace at the top, and under it each repo's Branch with Local changes and its own commits.
+Branch at the top, with Local changes and the branch's own commits under it as its slices, to pick between. On the base branch without own commits, Local changes and the newest commits on HEAD, since Branch would be the same as Local changes. In a workspace, the workspace at the top, and under it each repo's Branch with Local changes and its own commits under it, as for a repo of its own.
 
 **Diff header**:
 The row above the diff with the file's path and the counts of added and deleted lines at the left, and the file controls at the right.
