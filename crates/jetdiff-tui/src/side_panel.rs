@@ -79,6 +79,14 @@ impl ListArea {
         }
     }
 
+    /// No further than shows the last row at the bottom, so a list that got shorter, as when going
+    /// into one repo of a workspace, doesn't stay scrolled past its end.
+    fn clamp_scroll(&mut self, len: usize) {
+        self.scroll = self
+            .scroll
+            .min(len.saturating_sub(self.area.height as usize));
+    }
+
     fn row_at(&self, y: u16) -> Option<usize> {
         let r = self.area;
         (y >= r.y && y < r.bottom()).then(|| self.scroll + (y - r.y) as usize)
@@ -292,6 +300,8 @@ impl SidePanel {
                     height: area.bottom().saturating_sub(top),
                     ..area
                 };
+                let len = self.commits.as_ref().map_or(0, |commits| commits.len());
+                self.commit_rows.clamp_scroll(len);
                 self.render_commits(focus == Some(Section::Commits), theme, buf);
             }
         }

@@ -61,22 +61,24 @@ impl CommitList {
         selected: Selected,
         cx: &mut Context<Self>,
     ) {
-        let old_len = self.commits.len();
         self.commits.set_commits(histories, selected);
-        let scroll_top = self.rows.logical_scroll_top();
-        self.rows.splice(0..old_len, self.commits.len());
-        self.rows.scroll_to(scroll_top);
+        self.measure_rows();
         cx.notify();
     }
 
     pub fn set_scale(&mut self, scale: f32, cx: &mut Context<Self>) {
         self.scale = scale;
-        // Measured again at the new size
-        let len = self.commits.len();
-        let scroll_top = self.rows.logical_scroll_top();
-        self.rows.splice(0..len, len);
-        self.rows.scroll_to(scroll_top);
+        self.measure_rows();
         cx.notify();
+    }
+
+    /// After anything that can change the rows: a read, a new size, or a selection that goes into
+    /// or out of a repo in a workspace. Every row is measured again, from where the list was scrolled.
+    fn measure_rows(&mut self) {
+        let scroll_top = self.rows.logical_scroll_top();
+        self.rows
+            .splice(0..self.rows.item_count(), self.commits.len());
+        self.rows.scroll_to(scroll_top);
     }
 
     pub fn describe_selected(&self) -> String {
@@ -86,19 +88,23 @@ impl CommitList {
     /// Without `SelectRow`, for when the view could not switch.
     pub fn set_selected(&mut self, selected: Selected, cx: &mut Context<Self>) {
         self.commits.set_selected(selected);
+        self.measure_rows();
         cx.notify();
     }
 
     /// Selects the row next to the selected one, also without focus.
     pub fn step(&mut self, down: bool, cx: &mut Context<Self>) {
         let row = self.commits.row_next_to_selected(down);
-        self.rows.scroll_to_reveal_item(row);
         let selected = self.commits.select(row);
         self.selected(selected, cx);
+        if row < self.commits.len() {
+            self.rows.scroll_to_reveal_item(row);
+        }
     }
 
     fn selected(&mut self, selected: Option<Selected>, cx: &mut Context<Self>) {
         if let Some(selected) = selected {
+            self.measure_rows();
             cx.emit(SelectRow(selected));
         }
         cx.notify();
@@ -117,7 +123,9 @@ impl CommitList {
                 return self.selected(selected, cx);
             }
         };
-        self.rows.scroll_to_reveal_item(row);
+        if row < self.commits.len() {
+            self.rows.scroll_to_reveal_item(row);
+        }
         cx.notify();
     }
 
