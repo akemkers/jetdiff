@@ -376,10 +376,7 @@ impl App {
                     }
                 }
                 Section::Commits => {
-                    let selected = side_panel
-                        .commits
-                        .as_mut()
-                        .and_then(|commits| commits.select_at_cursor());
+                    let selected = side_panel.select_commit_at_cursor();
                     self.select_in_commit_list(selected);
                 }
             },
@@ -426,10 +423,7 @@ impl App {
             }
             Some(Click::Commit(row)) => {
                 self.focus = Focus::SidePanel(Section::Commits);
-                let selected = side_panel
-                    .commits
-                    .as_mut()
-                    .and_then(|commits| commits.select(row));
+                let selected = side_panel.select_commit(row);
                 self.select_in_commit_list(selected);
             }
             None => {}

@@ -97,15 +97,17 @@ impl CommitList {
         let row = self.commits.row_next_to_selected(down);
         let selected = self.commits.select(row);
         self.selected(selected, cx);
-        if row < self.commits.len() {
-            self.rows.scroll_to_reveal_item(row);
-        }
     }
 
+    /// Going into or out of a repo in a workspace moves the selected row, so it is revealed where
+    /// it is now.
     fn selected(&mut self, selected: Option<Selected>, cx: &mut Context<Self>) {
         if let Some(selected) = selected {
             self.measure_rows();
             cx.emit(SelectRow(selected));
+        }
+        if let Some(row) = self.commits.selected_row() {
+            self.rows.scroll_to_reveal_item(row);
         }
         cx.notify();
     }
