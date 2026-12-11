@@ -161,10 +161,28 @@ impl SidePanel {
 
     /// Selects the commit next to the selected one, also without focus.
     pub fn step_commit(&mut self, down: bool) -> Option<Selected> {
+        let row = self.commits.as_ref()?.row_next_to_selected(down);
+        self.select_commit(row)
+    }
+
+    /// `Some` when the selection changed. Going into or out of a repo in a workspace moves the
+    /// selected row, so it is revealed where it is now.
+    pub fn select_commit(&mut self, row: usize) -> Option<Selected> {
         let commits = self.commits.as_mut()?;
-        let row = commits.row_next_to_selected(down);
-        self.commit_rows.reveal(row);
-        commits.select(row)
+        let selected = commits.select(row);
+        if let Some(row) = commits.selected_row() {
+            self.commit_rows.reveal(row);
+        }
+        selected
+    }
+
+    pub fn select_commit_at_cursor(&mut self) -> Option<Selected> {
+        let commits = self.commits.as_mut()?;
+        let selected = commits.select_at_cursor();
+        if let Some(row) = commits.selected_row() {
+            self.commit_rows.reveal(row);
+        }
+        selected
     }
 
     /// The width the content needs, within the limits.

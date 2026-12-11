@@ -240,6 +240,12 @@ impl Commits {
         }
     }
 
+    /// Where the selection is now, as the list was laid out for it. `None` while all repos in a
+    /// workspace are shown.
+    pub fn selected_row(&self) -> Option<usize> {
+        self.row_of(&self.selected)
+    }
+
     fn cursor_row(&self) -> usize {
         self.row_of(&self.cursor).unwrap_or_default()
     }
@@ -472,6 +478,7 @@ mod tests {
             ]
         );
         assert!(commits.is_selected(1));
+        assert_eq!(commits.selected_row(), Some(1));
         let lines: Vec<bool> = (0..commits.len())
             .map(|row| commits.line_below(row))
             .collect();
