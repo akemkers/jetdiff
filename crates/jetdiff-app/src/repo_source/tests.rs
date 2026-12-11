@@ -377,6 +377,7 @@ struct Workspace {
     dir: PathBuf,
     _api: TempRepo,
     web: TempRepo,
+    _docs: TempRepo,
 }
 
 impl Workspace {
@@ -390,10 +391,15 @@ impl Workspace {
         web.write("c.ts", "c\n");
         web.commit();
         web.write("c.ts", "c2\n");
+        // A repo without changes, which the commit list leaves out
+        let docs = TempRepo::at(dir.join("docs"));
+        docs.write("d.md", "d\n");
+        docs.commit();
         Self {
             dir,
             _api: api,
             web,
+            _docs: docs,
         }
     }
 
@@ -413,9 +419,9 @@ impl Drop for Workspace {
 fn a_workspace_shows_every_repo_in_one_file_tree() {
     let workspace = Workspace::new("tree");
     let (mut source, commits) = workspace.open();
-    assert!(matches!(commits.row(0), CommitRow::Workspace(_)));
-    assert!(matches!(commits.row(1), CommitRow::Branch("api · feature")));
-    assert!(commits.is_selected(0));
+    assert!(matches!(commits.row(0), CommitRow::Branch("api · feature")));
+    assert!(matches!(commits.row(1), CommitRow::Branch("web · main")));
+    assert_eq!(commits.len(), 2);
     assert_eq!(paths(&source), ["api/a.rs", "api/b.rs", "web/c.ts"]);
     let c = position(&source, "web/c.ts");
     assert!(matches!(source.load(c), Show::Diff(shown) if shown.paths[1] == "web/c.ts"));

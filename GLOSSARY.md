@@ -62,7 +62,7 @@ A source read from a git repo: Branch, Local changes, Commit or Pull request. Sh
 _Avoid_: changes, multi file
 
 **Workspace**:
-A folder that is not in a git repo, with git repos in its subfolders. Its repo sources are read from every repo together, in one file tree with each repo as a folder at the top. Selecting the workspace in the commit list gives Branch in every repo, and a row under a repo gives that slice in that repo alone.
+A folder that is not in a git repo, with git repos in its subfolders. Its repo sources are read from every repo together, in one file tree with each repo as a folder at the top. At first it shows Branch in every repo. Selecting a repo in the commit list shows that repo alone, and All repos goes back.
 _Avoid_: multi-repo, project, monorepo
 
 **File pair**:
@@ -170,7 +170,7 @@ The files in the current source, grouped in folders, each with its file status. 
 _Avoid_: changes tree, file list
 
 **Commit list**:
-Branch at the top, with Local changes and the branch's own commits under it as its slices, to pick between. On the base branch without own commits, Local changes and the newest commits on HEAD, since Branch would be the same as Local changes. In a workspace, the workspace at the top, and under it each repo's Branch with Local changes and its own commits under it, as for a repo of its own.
+Branch at the top, with Local changes and the branch's own commits under it as its slices, to pick between. On the base branch without own commits, Local changes and the newest commits on HEAD, since Branch would be the same as Local changes. In a workspace, first one row per repo with changes. Selecting one shows only that repo, with its Branch, Local changes and own commits, under an All repos row that goes back.
 
 **Diff header**:
 The row above the diff with the file's path and the counts of added and deleted lines at the left, and the file controls at the right.

@@ -123,7 +123,39 @@ fn read_branch(
         };
         members.push((root.name.clone(), repo));
     }
-    RepoRead::new(trigger, selected, Repos::new(members), histories)
+    let repos = Repos::new(members);
+    let changed_files = repos.changed_files()?;
+    let mut histories = histories;
+    if *selected.slice() == Slice::Branch {
+        for history in &mut histories {
+            history.has_changes = has_changes(history, &selected, &changed_files);
+        }
+    }
+    Ok(RepoRead {
+        trigger,
+        selected,
+        repos,
+        changed_files,
+        histories,
+    })
+}
+
+/// In a workspace, whether a repo that was read as Branch has changed files.
+fn has_changes(
+    history: &RepoHistory,
+    selected: &Selected,
+    changed_files: &[ChangedFile],
+) -> Option<bool> {
+    let name = history.name.as_deref()?;
+    if selected.repo().is_some_and(|repo| repo != name) {
+        return None;
+    }
+    let prefix = format!("{name}/");
+    Some(
+        changed_files
+            .iter()
+            .any(|file| file.path.starts_with(&prefix)),
+    )
 }
 
 fn branch_with_history(root: &RepoRoot) -> Result<(Repo, History), String> {

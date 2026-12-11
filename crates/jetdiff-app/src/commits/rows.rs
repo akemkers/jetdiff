@@ -1,4 +1,4 @@
-//! The rows of the commit list, laid out from the repos' histories.
+//! The rows of the commit list, laid out from the repos' histories and what is selected.
 
 use jetdiff_git::Commit;
 
@@ -16,8 +16,8 @@ pub(super) struct Row {
 }
 
 pub(super) enum RowKind {
-    /// The folder name.
-    Workspace(String),
+    /// Back from one repo to every repo in a workspace.
+    AllRepos,
     /// The branch name, or `BRANCH`. In a workspace with the repo's name in front.
     Branch(String),
     LocalChanges,
@@ -35,19 +35,27 @@ pub(super) fn repo_rows(history: &RepoHistory) -> Vec<Row> {
     rows
 }
 
-/// The workspace at the top. Under it each repo's Branch at the same level, so each repo reads as in
-/// a repo of its own, with its slices one level in. Only own commits, since the newest commits of
-/// every repo would bury the rest.
-pub(super) fn workspace_rows(workspace: &str, histories: &[RepoHistory]) -> Vec<Row> {
+/// While every repo is shown, one row per repo with changes, to go into it. In a repo, a row back
+/// to every repo, and the repo's Branch with its slices under it. Only own commits, since a
+/// workspace is about the branches.
+pub(super) fn workspace_rows(histories: &[RepoHistory], selected: &Selected) -> Vec<Row> {
+    let Some(repo) = selected.repo() else {
+        return histories
+            .iter()
+            .filter(|history| history.has_changes != Some(false))
+            .map(|history| branch_row(history, workspace_label(history), 0))
+            .collect();
+    };
     let mut rows = vec![Row {
-        kind: RowKind::Workspace(workspace.to_owned()),
+        kind: RowKind::AllRepos,
         selected: Selected::branch(),
         indent: 0,
     }];
-    for history in histories {
-        let name = history.name.as_deref().unwrap_or_default();
-        let label = format!("{name} · {}", branch_label(history));
-        rows.push(branch_row(history, label, 0));
+    if let Some(history) = histories
+        .iter()
+        .find(|history| history.name.as_deref() == Some(repo))
+    {
+        rows.push(branch_row(history, workspace_label(history), 0));
         rows.extend(slice_rows(history, 1));
     }
     rows
@@ -55,6 +63,11 @@ pub(super) fn workspace_rows(workspace: &str, histories: &[RepoHistory]) -> Vec<
 
 pub(super) fn branch_label(history: &RepoHistory) -> String {
     history.branch_name.as_deref().unwrap_or(BRANCH).to_owned()
+}
+
+fn workspace_label(history: &RepoHistory) -> String {
+    let name = history.name.as_deref().unwrap_or_default();
+    format!("{name} · {}", branch_label(history))
 }
 
 fn branch_row(history: &RepoHistory, label: String, indent: usize) -> Row {
