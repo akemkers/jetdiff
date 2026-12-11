@@ -4,14 +4,14 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, Hsla, ImageSource, KeyDownEvent, Render,
-    Resource, ScrollStrategy, Subscription, TextRun, UniformListScrollHandle, Window, div, font,
-    img, prelude::*, px, uniform_list,
+    App, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, ImageSource, KeyDownEvent,
+    Render, Resource, ScrollStrategy, Subscription, TextRun, UniformListScrollHandle, Window, div,
+    font, img, prelude::*, px, uniform_list,
 };
 use jetdiff_app::{Files, file_name};
-use jetdiff_files::{ChangedFile, FileStatus, RowKind, Tree};
+use jetdiff_files::{ChangedFile, FileStatus, Row, RowKind};
 
-use crate::icons::{chevron_icon, file_icon, folder_icon};
+use crate::icons::{branch_icon, chevron_icon, file_icon, folder_icon};
 use crate::list::{GAP, ListKey, PAD_LEFT, PAD_RIGHT, TEXT_SIZE, list_key, selection_and_cursor};
 use crate::settings::Settings;
 use crate::text::SANS;
@@ -51,14 +51,10 @@ pub struct FileTree {
 }
 
 impl FileTree {
-    pub fn new(
-        changed_files: Rc<[ChangedFile]>,
-        selection: Entity<Selection>,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub fn new(files: Files, selection: Entity<Selection>, cx: &mut Context<Self>) -> Self {
         let observe = cx.observe(&selection, |this, _, cx| this.reveal(cx));
         Self {
-            files: Files::new(changed_files),
+            files,
             selection,
             scroll: UniformListScrollHandle::new(),
             scale: 1.,
@@ -124,7 +120,11 @@ impl FileTree {
                     .layout_line(text, px(TEXT_SIZE), &[run], None);
                 f32::from(line.width)
             };
-            content_width(self.files.changed_files(), measure)
+            content_width(
+                self.files.changed_files(),
+                &self.files.rows_all_open(),
+                measure,
+            )
         })
     }
 
@@ -208,6 +208,18 @@ impl FileTree {
             &palette,
         );
         match &row.kind {
+            // A repo in a workspace stands out from the folders in it
+            RowKind::Dir {
+                name,
+                open,
+                repo: true,
+                ..
+            } => base
+                .text_color(palette.primary)
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(icon(chevron_icon(*open)))
+                .child(icon(branch_icon()))
+                .child(name.clone()),
             RowKind::Dir { name, open, .. } => base
                 .text_color(palette.secondary)
                 .child(icon(chevron_icon(*open)))
@@ -263,10 +275,12 @@ impl Render for FileTree {
 }
 
 /// The width that fits all rows with all folders open, unscaled.
-fn content_width(changed_files: &[ChangedFile], measure: impl Fn(&str) -> f32) -> f32 {
-    Tree::new(changed_files)
-        .rows()
-        .iter()
+fn content_width(
+    changed_files: &[ChangedFile],
+    rows: &[Row],
+    measure: impl Fn(&str) -> f32,
+) -> f32 {
+    rows.iter()
         .map(|row| {
             let content = match &row.kind {
                 // The chevron and the folder icon
@@ -288,6 +302,8 @@ fn content_width(changed_files: &[ChangedFile], measure: impl Fn(&str) -> f32) -
 
 #[cfg(test)]
 mod tests {
+    use jetdiff_files::Tree;
+
     use super::*;
 
     #[test]
@@ -301,12 +317,10 @@ mod tests {
         let edges = PAD_LEFT + PAD_RIGHT + CURSOR_OUTLINE;
         // The folder `source` is wider than `a.rs` one level in
         let folder = 2. * ICON_SLOT + 60.;
-        assert_eq!(
-            content_width(&[changed_file("source/a.rs")], measure),
-            edges + folder
-        );
+        let width = |files: &[ChangedFile]| content_width(files, &Tree::new(files).rows(), measure);
+        assert_eq!(width(&[changed_file("source/a.rs")]), edges + folder);
         let long = format!("src/{}.rs", "x".repeat(17));
         let file = INDENT + ICON_SLOT + 200.;
-        assert_eq!(content_width(&[changed_file(&long)], measure), edges + file);
+        assert_eq!(width(&[changed_file(&long)]), edges + file);
     }
 }

@@ -10,7 +10,7 @@ use jetdiff_viewmodel::columns::display_width;
 use jetdiff_viewmodel::{Key, KeyCode, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::WHEEL_ROWS;
@@ -27,6 +27,8 @@ const MIN_COMMITS_HEIGHT: u16 = 3;
 
 /// Stands for the branch icon without a Nerd Font.
 const BRANCH_MARK: &str = " ⎇ ";
+/// Stands for the branch icon on a repo in the file tree without a Nerd Font.
+const REPO_MARK: &str = "⎇ ";
 /// Stands for the folder icon on the workspace without a Nerd Font.
 const WORKSPACE_MARK: &str = " ▣ ";
 
@@ -167,8 +169,15 @@ impl SidePanel {
             .iter()
             .map(|row| {
                 let text = match &row.kind {
-                    RowKind::Dir { name, count, .. } => {
-                        display_width(name) + 1 + count_label(*count).len()
+                    RowKind::Dir {
+                        name, count, repo, ..
+                    } => {
+                        let mark = if *repo && !self.icons {
+                            display_width(REPO_MARK)
+                        } else {
+                            0
+                        };
+                        mark + display_width(name) + 1 + count_label(*count).len()
                     }
                     &RowKind::File(index) => {
                         let file = &changed_files[index];
@@ -339,13 +348,26 @@ impl SidePanel {
             let mut spans = vec![Span::raw(indent)];
             match &row.kind {
                 RowKind::Dir {
-                    name, count, open, ..
+                    name,
+                    count,
+                    open,
+                    repo,
+                    ..
                 } => {
                     spans.push(Span::styled(if *open { "▾ " } else { "▸ " }, dim));
-                    if self.icons {
-                        spans.push(icon(folder_icon()));
+                    // A repo in a workspace stands out from the folders in it
+                    match (*repo, self.icons) {
+                        (true, true) => spans.push(icon(branch_icon())),
+                        (true, false) => spans.push(Span::styled(REPO_MARK, dim)),
+                        (false, true) => spans.push(icon(folder_icon())),
+                        (false, false) => {}
                     }
-                    spans.push(Span::raw(name.clone()));
+                    let name_style = if *repo {
+                        Style::default().add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default()
+                    };
+                    spans.push(Span::styled(name.clone(), name_style));
                     spans.push(Span::styled(format!(" {}", count_label(*count)), dim));
                 }
                 &RowKind::File(f) => {

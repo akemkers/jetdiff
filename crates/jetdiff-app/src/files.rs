@@ -8,6 +8,8 @@ use crate::step;
 
 pub struct Files {
     changed_files: Rc<[ChangedFile]>,
+    /// The folders at the top are the repos of a workspace.
+    workspace: bool,
     tree: Tree,
     rows: Rc<[Row]>,
     cursor: usize,
@@ -15,13 +17,36 @@ pub struct Files {
 
 impl Files {
     pub fn new(changed_files: Rc<[ChangedFile]>) -> Self {
-        let tree = Tree::new(&changed_files);
+        Self::with_tree(changed_files, false)
+    }
+
+    /// The folders at the top are the repos of a workspace.
+    pub fn workspace(changed_files: Rc<[ChangedFile]>) -> Self {
+        Self::with_tree(changed_files, true)
+    }
+
+    fn with_tree(changed_files: Rc<[ChangedFile]>, workspace: bool) -> Self {
+        let tree = Self::tree(&changed_files, workspace);
         Self {
             rows: tree.rows().into(),
             changed_files,
+            workspace,
             tree,
             cursor: 0,
         }
+    }
+
+    fn tree(changed_files: &[ChangedFile], workspace: bool) -> Tree {
+        if workspace {
+            Tree::workspace(changed_files)
+        } else {
+            Tree::new(changed_files)
+        }
+    }
+
+    /// The rows with every folder open, to measure the width they need.
+    pub fn rows_all_open(&self) -> Vec<Row> {
+        Self::tree(&self.changed_files, self.workspace).rows()
     }
 
     pub fn changed_files(&self) -> &Rc<[ChangedFile]> {

@@ -1,5 +1,6 @@
 //! The tree from IntelliJ's `TreeModelBuilder`: folders before files, sorted by name, and folders
-//! with only one subfolder merged into `a/b/c` (`collapseDirectories`).
+//! with only one subfolder merged into `a/b/c` (`collapseDirectories`). In a workspace the folders
+//! at the top are the repos, which are never merged with what is in them.
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
@@ -14,6 +15,8 @@ pub enum RowKind {
         name: String,
         count: usize,
         open: bool,
+        /// A repo at the top of a workspace.
+        repo: bool,
     },
     /// Index in the changed files.
     File(usize),
@@ -38,12 +41,23 @@ struct Dir {
 pub struct Tree {
     root: Dir,
     closed_folders: HashSet<String>,
+    /// The folders at the top are repos.
+    workspace: bool,
     /// The files in the order the tree shows them, for next and previous file.
     order: Vec<usize>,
 }
 
 impl Tree {
     pub fn new(files: &[ChangedFile]) -> Self {
+        Self::build(files, false)
+    }
+
+    /// The folders at the top are the repos of a workspace.
+    pub fn workspace(files: &[ChangedFile]) -> Self {
+        Self::build(files, true)
+    }
+
+    fn build(files: &[ChangedFile], workspace: bool) -> Self {
         let mut root = Dir::default();
         for (i, file) in files.iter().enumerate() {
             let mut dir = &mut root;
@@ -68,13 +82,18 @@ impl Tree {
         }
         finish(&mut root, files);
         for d in &mut root.dirs {
-            merge_single_children(d);
+            if workspace {
+                d.dirs.iter_mut().for_each(merge_single_children);
+            } else {
+                merge_single_children(d);
+            }
         }
         let mut order = Vec::new();
         collect_files(&root, &mut order);
         Self {
             root,
             closed_folders: HashSet::new(),
+            workspace,
             order,
         }
     }
@@ -84,7 +103,7 @@ impl Tree {
         let closed_folders = std::mem::take(&mut self.closed_folders);
         *self = Self {
             closed_folders,
-            ..Self::new(files)
+            ..Self::build(files, self.workspace)
         };
     }
 
@@ -104,6 +123,7 @@ impl Tree {
                     name: d.name.clone(),
                     count: d.count,
                     open,
+                    repo: self.workspace && depth == 0,
                 },
             });
             if open {
@@ -240,6 +260,30 @@ mod tests {
                 "b.rs"
             ]
         );
+    }
+
+    #[test]
+    fn repos_in_a_workspace_are_not_merged() {
+        let files = changed_files(&["api/backend/src/a.rs", "web/b.ts"]);
+        let mut tree = Tree::workspace(&files);
+        assert_eq!(
+            show(&tree, &files),
+            [
+                "api (1)",
+                "  backend/src (1)",
+                "    api/backend/src/a.rs",
+                "web (1)",
+                "  web/b.ts",
+            ]
+        );
+        let repos: Vec<bool> = tree
+            .rows()
+            .iter()
+            .map(|row| matches!(row.kind, RowKind::Dir { repo: true, .. }))
+            .collect();
+        assert_eq!(repos, [true, false, false, true, false]);
+        tree.rebuild(&files);
+        assert_eq!(show(&tree, &files)[1], "  backend/src (1)");
     }
 
     #[test]
