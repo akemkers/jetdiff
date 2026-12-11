@@ -62,7 +62,7 @@ impl Selected {
         let Some(repo) = self.repo else {
             return match histories.first() {
                 Some(first) if !in_workspace => {
-                    Self::new(None, self.slice.within(&first.history, true))
+                    Self::new(None, self.slice.within(&first.history, false))
                 }
                 _ => Self::branch(),
             };
@@ -71,19 +71,23 @@ impl Selected {
             .iter()
             .find(|history| history.name.as_deref() == Some(&repo))
         {
-            Some(history) => Self::new(Some(repo), self.slice.within(&history.history, false)),
+            Some(history) => Self::new(Some(repo), self.slice.within(&history.history, true)),
             None => Self::branch(),
         }
     }
 }
 
 impl Slice {
-    /// `branch_hidden_without_own`: Branch is the same as Local changes when the repo has no
-    /// commits of its own, and then its row is hidden.
-    fn within(self, history: &History, branch_hidden_without_own: bool) -> Self {
-        let has_branch_row = history.own || !branch_hidden_without_own;
+    /// Outside a workspace Branch is the same as Local changes when the repo has no commits of its
+    /// own, and then its row is hidden. In a workspace Branch is always there, and only own commits
+    /// have rows.
+    fn within(self, history: &History, in_workspace: bool) -> Self {
+        let has_branch_row = history.own || in_workspace;
+        let has_commit_rows = history.own || !in_workspace;
         match self {
-            Self::Commit(hash) if history.commits.iter().any(|commit| commit.hash == hash) => {
+            Self::Commit(hash)
+                if has_commit_rows && history.commits.iter().any(|commit| commit.hash == hash) =>
+            {
                 Self::Commit(hash)
             }
             Self::Commit(_) | Self::Branch if has_branch_row => Self::Branch,

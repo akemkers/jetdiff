@@ -85,8 +85,15 @@ impl RepoSource {
     pub fn open_workspace(dir: &Path, repos: Vec<PathBuf>) -> Result<(Self, Commits), String> {
         let roots = repos
             .into_iter()
+            // The name in the workspace, not where a symlink leads, so two repos never share one
             .map(|folder| RepoRoot {
-                name: Some(folder_name(&folder)),
+                name: Some(
+                    folder
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
                 folder,
             })
             .collect();
@@ -95,9 +102,8 @@ impl RepoSource {
     }
 
     fn open_branch(roots: Vec<RepoRoot>) -> Result<(Self, Vec<RepoHistory>), String> {
-        let opened = Opened::Branch(roots);
         let job = ReadJob {
-            opened: opened.clone(),
+            opened: Opened::Branch(roots),
             selected: Selected::branch(),
             trigger: Trigger::SelectionChanged,
         };
@@ -108,9 +114,17 @@ impl RepoSource {
             histories,
             ..
         } = job.run()?;
+        // Later reads start from each repo's root, which stays when a subfolder it was opened in goes
+        let roots = repos
+            .each()
+            .map(|(name, repo)| RepoRoot {
+                name: name.map(str::to_owned),
+                folder: repo.root().to_owned(),
+            })
+            .collect();
         let source = Self {
             repos,
-            opened,
+            opened: Opened::Branch(roots),
             selected: selected.clone(),
             last_read_selected: selected,
             changed_files: changed_files.into(),
@@ -278,7 +292,7 @@ impl RepoSource {
     }
 }
 
-/// The folder's own name, also for `.`.
+/// The folder's own name, also for `.` and `..`.
 fn folder_name(folder: &Path) -> String {
     let folder = folder.canonicalize().unwrap_or_else(|_| folder.to_owned());
     folder
