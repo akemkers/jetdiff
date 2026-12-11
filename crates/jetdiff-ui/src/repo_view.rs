@@ -74,8 +74,7 @@ impl RepoView {
     pub fn new(repo_source: RepoSource, commits: Option<Commits>, cx: &mut Context<Self>) -> Self {
         let first = repo_source.first();
         let selection = cx.new(|_| Selection(first));
-        let files =
-            cx.new(|cx| FileTree::new(repo_source.changed_files().clone(), selection.clone(), cx));
+        let files = cx.new(|cx| FileTree::new(repo_source.files(), selection.clone(), cx));
         let notification_slot = cx.new(|_| NotificationSlotView::default());
         let diff = cx.new(|cx| {
             FileDiffView::new(

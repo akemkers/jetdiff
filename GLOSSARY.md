@@ -166,7 +166,7 @@ The Diff | Walkthrough buttons at the top of the side panel. A click on the side
 _Avoid_: mode switch, segmented control
 
 **File tree**:
-The files in the current source, grouped in folders, each with its file status.
+The files in the current source, grouped in folders, each with its file status. In a workspace each repo is a folder at the top, in bold with the branch icon, and never merged with the folders in it.
 _Avoid_: changes tree, file list
 
 **Commit list**:

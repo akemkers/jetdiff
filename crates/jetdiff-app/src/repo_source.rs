@@ -12,6 +12,7 @@ use jetdiff_git::Repo;
 use crate::actions::RollbackRequest;
 use crate::commits::{Commits, RepoHistory, Selected};
 use crate::content::build_diff;
+use crate::files::Files;
 use crate::notification::Notification;
 use crate::repos::Repos;
 use crate::watcher::DiskChange;
@@ -131,6 +132,16 @@ impl RepoSource {
             shown: None,
         };
         Ok((source, histories))
+    }
+
+    /// The file tree of the changed files, with the repos at the top in a workspace.
+    pub fn files(&self) -> Files {
+        let in_workspace = matches!(&self.opened, Opened::Branch(roots) if roots.iter().any(|root| root.name.is_some()));
+        if in_workspace {
+            Files::workspace(self.changed_files.clone())
+        } else {
+            Files::new(self.changed_files.clone())
+        }
     }
 
     pub fn repos(&self) -> &Repos {
