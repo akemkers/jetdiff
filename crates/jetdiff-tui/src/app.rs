@@ -157,15 +157,14 @@ impl App {
                 self.show_brief(brief);
             }
             Applied::Done {
-                branch_name,
-                history,
+                histories,
                 selected,
                 changed_files,
                 file,
                 brief,
             } => {
                 if let Some(list) = &mut side_panel.commits {
-                    list.set_commits(branch_name, history, selected);
+                    list.set_commits(histories, selected);
                 }
                 if let Some(changed_files) = changed_files {
                     side_panel.files.set_changed_files(changed_files);
@@ -377,10 +376,7 @@ impl App {
                     }
                 }
                 Section::Commits => {
-                    let selected = side_panel
-                        .commits
-                        .as_mut()
-                        .and_then(|commits| commits.select_at_cursor());
+                    let selected = side_panel.select_commit_at_cursor();
                     self.select_in_commit_list(selected);
                 }
             },
@@ -427,10 +423,7 @@ impl App {
             }
             Some(Click::Commit(row)) => {
                 self.focus = Focus::SidePanel(Section::Commits);
-                let selected = side_panel
-                    .commits
-                    .as_mut()
-                    .and_then(|commits| commits.select(row));
+                let selected = side_panel.select_commit(row);
                 self.select_in_commit_list(selected);
             }
             None => {}

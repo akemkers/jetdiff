@@ -3,14 +3,14 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jetdiff_app::{
-    CommitRow, Commits, Files, LOCAL_CHANGES, Selected, age, count_label, file_name,
+    ALL_REPOS, CommitRow, Commits, Files, LOCAL_CHANGES, Selected, age, count_label, file_name,
 };
 use jetdiff_files::{FileStatus, RowKind};
 use jetdiff_viewmodel::columns::display_width;
 use jetdiff_viewmodel::{Key, KeyCode, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::style::Style;
+use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::WHEEL_ROWS;
@@ -27,6 +27,10 @@ const MIN_COMMITS_HEIGHT: u16 = 3;
 
 /// Stands for the branch icon without a Nerd Font.
 const BRANCH_MARK: &str = " ⎇ ";
+/// Stands for the branch icon on a repo in the file tree without a Nerd Font.
+const REPO_MARK: &str = "⎇ ";
+/// In front of the row back to all repos in a workspace.
+const BACK_MARK: &str = " ← ";
 
 /// The columns in a row in the tree: margin, indent per level, the arrow in front of a folder (or the same
 /// space in front of a file), and the edge to the right of the side panel.
@@ -73,6 +77,14 @@ impl ListArea {
         } else if height > 0 && row >= self.scroll + height {
             self.scroll = row + 1 - height;
         }
+    }
+
+    /// No further than shows the last row at the bottom, so a list that got shorter, as when going
+    /// into one repo of a workspace, doesn't stay scrolled past its end.
+    fn clamp_scroll(&mut self, len: usize) {
+        self.scroll = self
+            .scroll
+            .min(len.saturating_sub(self.area.height as usize));
     }
 
     fn row_at(&self, y: u16) -> Option<usize> {
@@ -149,10 +161,28 @@ impl SidePanel {
 
     /// Selects the commit next to the selected one, also without focus.
     pub fn step_commit(&mut self, down: bool) -> Option<Selected> {
+        let row = self.commits.as_ref()?.row_next_to_selected(down);
+        self.select_commit(row)
+    }
+
+    /// `Some` when the selection changed. Going into or out of a repo in a workspace moves the
+    /// selected row, so it is revealed where it is now.
+    pub fn select_commit(&mut self, row: usize) -> Option<Selected> {
         let commits = self.commits.as_mut()?;
-        let row = commits.row_next_to_selected(down);
-        self.commit_rows.reveal(row);
-        commits.select(row)
+        let selected = commits.select(row);
+        if let Some(row) = commits.selected_row() {
+            self.commit_rows.reveal(row);
+        }
+        selected
+    }
+
+    pub fn select_commit_at_cursor(&mut self) -> Option<Selected> {
+        let commits = self.commits.as_mut()?;
+        let selected = commits.select_at_cursor();
+        if let Some(row) = commits.selected_row() {
+            self.commit_rows.reveal(row);
+        }
+        selected
     }
 
     /// The width the content needs, within the limits.
@@ -165,8 +195,15 @@ impl SidePanel {
             .iter()
             .map(|row| {
                 let text = match &row.kind {
-                    RowKind::Dir { name, count, .. } => {
-                        display_width(name) + 1 + count_label(*count).len()
+                    RowKind::Dir {
+                        name, count, repo, ..
+                    } => {
+                        let mark = if *repo && !self.icons {
+                            display_width(REPO_MARK)
+                        } else {
+                            0
+                        };
+                        mark + display_width(name) + 1 + count_label(*count).len()
                     }
                     &RowKind::File(index) => {
                         let file = &changed_files[index];
@@ -281,6 +318,8 @@ impl SidePanel {
                     height: area.bottom().saturating_sub(top),
                     ..area
                 };
+                let len = self.commits.as_ref().map_or(0, |commits| commits.len());
+                self.commit_rows.clamp_scroll(len);
                 self.render_commits(focus == Some(Section::Commits), theme, buf);
             }
         }
@@ -337,13 +376,26 @@ impl SidePanel {
             let mut spans = vec![Span::raw(indent)];
             match &row.kind {
                 RowKind::Dir {
-                    name, count, open, ..
+                    name,
+                    count,
+                    open,
+                    repo,
+                    ..
                 } => {
                     spans.push(Span::styled(if *open { "▾ " } else { "▸ " }, dim));
-                    if self.icons {
-                        spans.push(icon(folder_icon()));
+                    // A repo in a workspace stands out from the folders in it
+                    match (*repo, self.icons) {
+                        (true, true) => spans.push(icon(branch_icon())),
+                        (true, false) => spans.push(Span::styled(REPO_MARK, dim)),
+                        (false, true) => spans.push(icon(folder_icon())),
+                        (false, false) => {}
                     }
-                    spans.push(Span::raw(name.clone()));
+                    let name_style = if *repo {
+                        Style::default().add_modifier(Modifier::BOLD)
+                    } else {
+                        Style::default()
+                    };
+                    spans.push(Span::styled(name.clone(), name_style));
                     spans.push(Span::styled(format!(" {}", count_label(*count)), dim));
                 }
                 &RowKind::File(f) => {
@@ -396,6 +448,9 @@ impl SidePanel {
             };
             let mut spans = vec![Span::raw(" ".repeat(INDENT * commits.indent(i)))];
             match commits.row(i) {
+                CommitRow::AllRepos => {
+                    spans.extend([Span::styled(BACK_MARK, graph), Span::raw(ALL_REPOS)]);
+                }
                 CommitRow::Branch(label) => {
                     if self.icons {
                         spans.extend([Span::raw(" "), icon(branch_icon())]);

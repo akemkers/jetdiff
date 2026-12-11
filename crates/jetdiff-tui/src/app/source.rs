@@ -5,8 +5,8 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 
 use jetdiff_app::{
-    Applied, Commits, FilePair, Files, Notification, ReadJob, RepoRead, RepoSource,
-    RollbackRequest, Selected, Show, Watcher,
+    Applied, Commits, FilePair, Notification, ReadJob, RepoRead, RepoSource, RollbackRequest,
+    Selected, Show, Watcher,
 };
 use jetdiff_files::ChangedFile;
 
@@ -59,7 +59,8 @@ impl Repository {
         commits: Option<Commits>,
         settings: &Settings,
     ) -> (Self, Option<Notification>) {
-        let (watcher, warning) = match commits.is_some().then(|| Watcher::new(repo_source.repo())) {
+        let (watcher, warning) = match commits.is_some().then(|| Watcher::new(repo_source.repos()))
+        {
             Some(Ok(started)) => (Some(started), None),
             Some(Err(e)) => (
                 None,
@@ -69,7 +70,7 @@ impl Repository {
             ),
             None => (None, None),
         };
-        let files = Files::new(repo_source.changed_files().clone());
+        let files = repo_source.files();
         let side_panel = SidePanel::new(files, commits, settings.icons);
         let selected = repo_source.first();
         let (read_sender, read_receiver) = channel();

@@ -4,12 +4,11 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, Context, Div, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent, Render,
-    Resource, ScrollStrategy, SharedString, UniformListScrollHandle, Window, div, img, prelude::*,
-    px, relative, uniform_list,
+    App, Context, Div, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent,
+    ListAlignment, ListState, Render, Resource, SharedString, Window, div, img, list, prelude::*,
+    px, relative,
 };
-use jetdiff_app::{CommitRow, Commits, LOCAL_CHANGES, Selected, age};
-use jetdiff_git::History;
+use jetdiff_app::{ALL_REPOS, CommitRow, Commits, LOCAL_CHANGES, RepoHistory, Selected, age};
 
 use crate::icons::branch_icon;
 use crate::list::{GAP, ListKey, PAD_LEFT, PAD_RIGHT, TEXT_SIZE, list_key, selection_and_cursor};
@@ -17,8 +16,14 @@ use crate::settings::Settings;
 use crate::text::{FAMILY, SANS};
 use crate::theme::UiTheme;
 
+/// In front of the row back to all repos in a workspace.
+const BACK_ARROW: &str = "←";
 /// Room for the message with the age under it.
 const COMMIT_ROW_HEIGHT: f32 = 40.;
+/// Branch and Local changes have one line, so they sit close to the slices under them.
+const ROW_HEIGHT: f32 = 26.;
+/// Rows laid out past the visible ones, so scrolling doesn't show them appear.
+const OVERDRAW: f32 = 200.;
 const AGE_SIZE: f32 = 12.;
 const LANE_WIDTH: f32 = 16.;
 const LINE_WIDTH: f32 = 2.;
@@ -32,7 +37,8 @@ pub struct SelectRow(pub Selected);
 
 pub struct CommitList {
     commits: Commits,
-    scroll: UniformListScrollHandle,
+    /// The rows differ in height, so a list that measures each one.
+    rows: ListState,
     scale: f32,
     focus: FocusHandle,
 }
@@ -42,8 +48,8 @@ impl EventEmitter<SelectRow> for CommitList {}
 impl CommitList {
     pub fn new(commits: Commits, cx: &mut Context<Self>) -> Self {
         Self {
+            rows: ListState::new(commits.len(), ListAlignment::Top, px(OVERDRAW)),
             commits,
-            scroll: UniformListScrollHandle::new(),
             scale: 1.,
             focus: cx.focus_handle(),
         }
@@ -51,18 +57,28 @@ impl CommitList {
 
     pub fn set_commits(
         &mut self,
-        branch_name: Option<String>,
-        history: History,
+        histories: Vec<RepoHistory>,
         selected: Selected,
         cx: &mut Context<Self>,
     ) {
-        self.commits.set_commits(branch_name, history, selected);
+        self.commits.set_commits(histories, selected);
+        self.measure_rows();
         cx.notify();
     }
 
     pub fn set_scale(&mut self, scale: f32, cx: &mut Context<Self>) {
         self.scale = scale;
+        self.measure_rows();
         cx.notify();
+    }
+
+    /// After anything that can change the rows: a read, a new size, or a selection that goes into
+    /// or out of a repo in a workspace. Every row is measured again, from where the list was scrolled.
+    fn measure_rows(&mut self) {
+        let scroll_top = self.rows.logical_scroll_top();
+        self.rows
+            .splice(0..self.rows.item_count(), self.commits.len());
+        self.rows.scroll_to(scroll_top);
     }
 
     pub fn describe_selected(&self) -> String {
@@ -72,20 +88,26 @@ impl CommitList {
     /// Without `SelectRow`, for when the view could not switch.
     pub fn set_selected(&mut self, selected: Selected, cx: &mut Context<Self>) {
         self.commits.set_selected(selected);
+        self.measure_rows();
         cx.notify();
     }
 
     /// Selects the row next to the selected one, also without focus.
     pub fn step(&mut self, down: bool, cx: &mut Context<Self>) {
         let row = self.commits.row_next_to_selected(down);
-        self.scroll.scroll_to_item(row, ScrollStrategy::Top);
         let selected = self.commits.select(row);
         self.selected(selected, cx);
     }
 
+    /// Going into or out of a repo in a workspace moves the selected row, so it is revealed where
+    /// it is now.
     fn selected(&mut self, selected: Option<Selected>, cx: &mut Context<Self>) {
         if let Some(selected) = selected {
+            self.measure_rows();
             cx.emit(SelectRow(selected));
+        }
+        if let Some(row) = self.commits.selected_row() {
+            self.rows.scroll_to_reveal_item(row);
         }
         cx.notify();
     }
@@ -103,7 +125,9 @@ impl CommitList {
                 return self.selected(selected, cx);
             }
         };
-        self.scroll.scroll_to_item(row, ScrollStrategy::Top);
+        if row < self.commits.len() {
+            self.rows.scroll_to_reveal_item(row);
+        }
         cx.notify();
     }
 
@@ -117,6 +141,7 @@ impl CommitList {
     ) -> impl IntoElement + use<> {
         let s = |v: f32| px(v * self.scale);
         let (text, age, font_family) = match self.commits.row(i) {
+            CommitRow::AllRepos => (ALL_REPOS.into(), None, SANS),
             CommitRow::Branch(label) => (SharedString::from(label.to_owned()), None, FAMILY),
             CommitRow::LocalChanges => (LOCAL_CHANGES.into(), None, SANS),
             CommitRow::Commit(commit) => (
@@ -131,7 +156,11 @@ impl CommitList {
         let selected = self.commits.is_selected(i);
         let row = div()
             .id(i)
-            .h(s(COMMIT_ROW_HEIGHT))
+            .h(s(if age.is_some() {
+                COMMIT_ROW_HEIGHT
+            } else {
+                ROW_HEIGHT
+            }))
             .w_full()
             .flex()
             .items_center()
@@ -163,7 +192,7 @@ impl CommitList {
             }))
     }
 
-    /// The branch icon on Branch. Under it one line through the slices, with a dot per commit, and a
+    /// An arrow back to all repos, and the branch icon on Branch. Under Branch one line through the slices, with a dot per commit, and a
     /// ring for Local changes. The ring is filled with the row's background, so it covers the line.
     ///
     /// GPUI rounds the layout to device pixels, so the line and the dot are whole device pixels
@@ -187,12 +216,16 @@ impl CommitList {
             .items_center()
             .justify_center();
         let row = self.commits.row(i);
-        if let CommitRow::Branch(_) = row {
-            // Explicitly Embedded, otherwise GPUI reads `branch.svg` as a URI and fetches it over HTTP
-            let icon = ImageSource::Resource(Resource::Embedded(branch_icon().into()));
-            return lane.child(img(icon).size(s(LANE_WIDTH)));
-        }
         let palette = theme.palette;
+        match row {
+            CommitRow::AllRepos => return lane.text_color(palette.muted).child(BACK_ARROW),
+            CommitRow::Branch(_) => {
+                // Explicitly Embedded, otherwise GPUI reads `branch.svg` as a URI and fetches it over HTTP
+                let icon = ImageSource::Resource(Resource::Embedded(branch_icon().into()));
+                return lane.child(img(icon).size(s(LANE_WIDTH)));
+            }
+            CommitRow::LocalChanges | CommitRow::Commit(_) => {}
+        }
         let color = theme.commit_graph;
         let line = || {
             div()
@@ -218,7 +251,7 @@ impl CommitList {
             }
         });
         lane.when(is_commit, |lane| lane.child(up()))
-            .when(i + 1 < self.commits.len(), |lane| lane.child(down()))
+            .when(self.commits.line_below(i), |lane| lane.child(down()))
             .child(dot)
     }
 }
@@ -231,9 +264,9 @@ impl Focusable for CommitList {
 
 impl Render for CommitList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let focused = self.focus.is_focused(window);
         let scale_factor = window.scale_factor();
         let s = |v: f32| px(v * self.scale);
+        let this = cx.entity().downgrade();
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_secs() as i64);
@@ -247,17 +280,17 @@ impl Render for CommitList {
             .text_size(s(TEXT_SIZE))
             .text_color(cx.global::<Settings>().theme.palette.primary)
             .child(
-                uniform_list(
-                    "commits",
-                    self.commits.len(),
-                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
-                        range
-                            .map(|i| this.render_row(i, now, focused, scale_factor, cx))
-                            .collect::<Vec<_>>()
-                    }),
-                )
-                .flex_1()
-                .track_scroll(self.scroll.clone()),
+                list(self.rows.clone(), move |i, window, cx| {
+                    let Some(this) = this.upgrade() else {
+                        return div().into_any_element();
+                    };
+                    this.update(cx, |this, cx| {
+                        let focused = this.focus.is_focused(window);
+                        this.render_row(i, now, focused, scale_factor, cx)
+                            .into_any_element()
+                    })
+                })
+                .flex_1(),
             )
     }
 }

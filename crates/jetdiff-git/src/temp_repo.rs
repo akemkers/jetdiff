@@ -9,6 +9,10 @@ pub(crate) struct TempRepo(pub(crate) PathBuf);
 impl TempRepo {
     pub(crate) fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("jetdiff-git-{name}-{}", std::process::id()));
+        Self::at(dir)
+    }
+
+    pub(crate) fn at(dir: PathBuf) -> Self {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let repo = Self(dir);

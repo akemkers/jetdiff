@@ -2,13 +2,20 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use super::*;
-use crate::commits::CommitRow;
+use crate::commits::{CommitRow, Slice};
 
 struct TempRepo(PathBuf);
 
 impl TempRepo {
     fn new(name: &str) -> Self {
-        let dir = std::env::temp_dir().join(format!("jetdiff-app-{name}-{}", std::process::id()));
+        Self::at(Self::folder(name))
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("jetdiff-app-{name}-{}", std::process::id()))
+    }
+
+    fn at(dir: PathBuf) -> Self {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let repo = Self(dir);
@@ -49,7 +56,11 @@ impl TempRepo {
 
     /// `a.rs` on main, `b.rs` committed on `feature`, and `a.rs` changed but not committed.
     fn feature_branch(name: &str) -> Self {
-        let temp_repo = Self::new(name);
+        Self::feature_branch_at(Self::folder(name))
+    }
+
+    fn feature_branch_at(dir: PathBuf) -> Self {
+        let temp_repo = Self::at(dir);
         temp_repo.write("a.rs", "a\n");
         temp_repo.commit();
         temp_repo.git(&["checkout", "-q", "-b", "feature"]);
@@ -138,7 +149,7 @@ fn starts_on_branch_with_committed_and_uncommitted() {
     };
     assert!(matches!(source.rollback(&request), Some(Err(_))));
 
-    select(&mut source, Selected::LocalChanges);
+    select(&mut source, Selected::local_changes());
     assert_eq!(paths(&source), ["a.rs", "new.rs"]);
     assert!(can_rollback(&mut source, "a.rs"));
 }
@@ -163,14 +174,14 @@ fn a_commit_that_is_gone_gives_branch() {
     let temp_repo = TempRepo::feature_branch("gone");
     let (mut source, _) = temp_repo.open();
     let hash = temp_repo.git(&["rev-parse", "HEAD"]);
-    let applied = select(&mut source, Selected::Commit(hash));
-    assert!(matches!(selected(&applied), Selected::Commit(_)));
+    let applied = select(&mut source, Selected::commit(hash));
+    assert!(matches!(selected(&applied).slice(), Slice::Commit(_)));
     assert_eq!(paths(&source), ["b.rs"]);
 
     temp_repo.git(&["commit", "-q", "--amend", "-m", "amended"]);
     let job = source.changed_on_disk(DiskChange::HeadMoved);
     let applied = apply(&mut source, job);
-    assert_eq!(selected(&applied), &Selected::Branch);
+    assert_eq!(selected(&applied), &Selected::branch());
     assert_eq!(paths(&source), ["a.rs", "b.rs"]);
 }
 
@@ -184,7 +195,7 @@ fn a_commit_keeps_the_shown_file() {
     temp_repo.commit();
     let job = source.changed_on_disk(DiskChange::HeadMoved);
     let Applied::Done {
-        history,
+        histories,
         changed_files,
         file,
         brief,
@@ -193,7 +204,7 @@ fn a_commit_keeps_the_shown_file() {
     else {
         panic!("read failed");
     };
-    assert_eq!(history.commits.len(), 2);
+    assert_eq!(histories[0].history.commits.len(), 2);
     assert!(changed_files.is_none());
     assert_eq!(brief, None);
     assert!(matches!(source.load(file), Show::Unchanged));
@@ -286,18 +297,18 @@ fn another_commit_starts_from_the_first_file() {
     let second = temp_repo.commit();
     let (mut source, _) = temp_repo.open();
 
-    select(&mut source, Selected::Commit(first.clone()));
+    select(&mut source, Selected::commit(first.clone()));
     assert!(matches!(
         source.load(position(&source, "b.rs")),
         Show::Diff(_)
     ));
-    let Applied::Done { file, .. } = select(&mut source, Selected::Commit(second)) else {
+    let Applied::Done { file, .. } = select(&mut source, Selected::commit(second)) else {
         panic!("read failed");
     };
     assert_eq!(path(&source, file), "a.rs");
     assert!(matches!(source.load(file), Show::Diff(_)));
     // a.rs again, but from the top
-    let Applied::Done { file, .. } = select(&mut source, Selected::Commit(first)) else {
+    let Applied::Done { file, .. } = select(&mut source, Selected::commit(first)) else {
         panic!("read failed");
     };
     assert!(matches!(source.load(file), Show::Diff(shown) if !shown.same_file));
@@ -309,12 +320,12 @@ fn selecting_says_nothing() {
     let (mut source, _) = temp_repo.open();
     let hash = temp_repo.git(&["rev-parse", "HEAD"]);
 
-    assert_eq!(brief(select(&mut source, Selected::Commit(hash))), None);
+    assert_eq!(brief(select(&mut source, Selected::commit(hash))), None);
     temp_repo.write("a.rs", "a3\n");
-    assert_eq!(brief(select(&mut source, Selected::LocalChanges)), None);
+    assert_eq!(brief(select(&mut source, Selected::local_changes())), None);
     // Local changes selected again, after a file is added on disk
     temp_repo.write("c.rs", "c\n");
-    assert_eq!(brief(select(&mut source, Selected::LocalChanges)), None);
+    assert_eq!(brief(select(&mut source, Selected::local_changes())), None);
 }
 
 #[test]
@@ -353,9 +364,94 @@ fn a_failed_read_keeps_the_selection() {
     let temp_repo = TempRepo::feature_branch("failed");
     let (mut source, _) = temp_repo.open();
     let hash = temp_repo.git(&["rev-parse", "HEAD"]);
-    select(&mut source, Selected::LocalChanges);
+    select(&mut source, Selected::local_changes());
     std::fs::remove_dir_all(temp_repo.0.join(".git")).unwrap();
-    let applied = select(&mut source, Selected::Commit(hash));
+    let applied = select(&mut source, Selected::commit(hash));
     assert!(matches!(applied, Applied::Failed { .. }));
-    assert_eq!(selected(&applied), &Selected::LocalChanges);
+    assert_eq!(selected(&applied), &Selected::local_changes());
+}
+
+/// A folder with the repos `api`, on `feature` with a commit and a change, and `web`, on main with a
+/// change. Removed when dropped.
+struct Workspace {
+    dir: PathBuf,
+    _api: TempRepo,
+    web: TempRepo,
+    _docs: TempRepo,
+}
+
+impl Workspace {
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("jetdiff-app-ws-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let api = TempRepo::feature_branch_at(dir.join("api"));
+        let web = TempRepo::at(dir.join("web"));
+        web.write("c.ts", "c\n");
+        web.commit();
+        web.write("c.ts", "c2\n");
+        // A repo without changes, which the commit list leaves out
+        let docs = TempRepo::at(dir.join("docs"));
+        docs.write("d.md", "d\n");
+        docs.commit();
+        Self {
+            dir,
+            _api: api,
+            web,
+            _docs: docs,
+        }
+    }
+
+    fn open(&self) -> (RepoSource, Commits) {
+        let repos = jetdiff_git::workspace_repos(&self.dir).unwrap();
+        RepoSource::open_workspace(&self.dir, repos).unwrap()
+    }
+}
+
+impl Drop for Workspace {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+#[test]
+fn a_workspace_shows_every_repo_in_one_file_tree() {
+    let workspace = Workspace::new("tree");
+    let (mut source, commits) = workspace.open();
+    assert!(matches!(commits.row(0), CommitRow::Branch("api · feature")));
+    assert!(matches!(commits.row(1), CommitRow::Branch("web · main")));
+    assert_eq!(commits.len(), 2);
+    assert_eq!(paths(&source), ["api/a.rs", "api/b.rs", "web/c.ts"]);
+    let c = position(&source, "web/c.ts");
+    assert!(matches!(source.load(c), Show::Diff(shown) if shown.paths[1] == "web/c.ts"));
+
+    // A file changed on disk in one repo is counted with its name in front
+    workspace.web.write("c.ts", "c3\n");
+    let brief = brief(files_changed(&mut source, &["web/c.ts"]));
+    assert_eq!(brief, Some(Notification::info("1 file changed")));
+}
+
+#[test]
+fn a_workspace_slice_is_read_from_its_repo_only() {
+    let workspace = Workspace::new("slice");
+    let (mut source, _) = workspace.open();
+    let applied = select(&mut source, Selected::local_changes().in_repo("web"));
+    assert_eq!(
+        selected(&applied),
+        &Selected::local_changes().in_repo("web")
+    );
+    assert_eq!(paths(&source), ["web/c.ts"]);
+    assert!(can_rollback(&mut source, "web/c.ts"));
+
+    let request = RollbackRequest {
+        lines: [0..1, 0..1],
+        before: "c2\n".into(),
+    };
+    assert!(matches!(source.rollback(&request), Some(Ok(_))));
+    let disk = std::fs::read_to_string(workspace.web.0.join("c.ts")).unwrap();
+    assert_eq!(disk, "c\n");
+
+    select(&mut source, Selected::branch());
+    assert_eq!(paths(&source), ["api/a.rs", "api/b.rs"]);
 }
