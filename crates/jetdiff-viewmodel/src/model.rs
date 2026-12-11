@@ -4,7 +4,9 @@
 use std::ops::Range;
 
 use jetdiff_core::side::Side;
-use jetdiff_core::{ComparisonPolicy, DiffFragment, DiffTooBig, LineOffsets, compare_for_viewer};
+use jetdiff_core::{
+    ComparisonPolicy, DiffFragment, DiffTooBig, LineFragment, LineOffsets, compare_for_viewer,
+};
 use jetdiff_syntax::{Language, Token};
 
 use crate::columns::display_width;
@@ -105,7 +107,12 @@ impl FileDiff {
         right_side_text: &str,
         policy: ComparisonPolicy,
     ) -> Result<Self, DiffTooBig> {
-        let hunks = compare_for_viewer(left_side_text, right_side_text, policy)?
+        let fragments = if left_side_text.is_empty() || right_side_text.is_empty() {
+            whole_text_changed(left_side_text, right_side_text)
+        } else {
+            compare_for_viewer(left_side_text, right_side_text, policy)?
+        };
+        let hunks = fragments
             .into_iter()
             .map(|f| Hunk {
                 // `DiffUtil.getLineDiffType`
@@ -232,6 +239,23 @@ impl FileDiff {
     fn side(&self, side: Side) -> &SideData {
         &self.sides[idx(side)]
     }
+}
+
+/// Added and deleted files are not compared. Without '\n' at the end of the text, the empty side's only
+/// line would be matched against a blank line in the middle.
+fn whole_text_changed(text1: &str, text2: &str) -> Vec<LineFragment> {
+    // `lines()` doesn't count the empty line after the last '\n', so it stays unchanged, as in IntelliJ
+    let (lines1, lines2) = (text1.lines().count(), text2.lines().count());
+    if lines1 == 0 && lines2 == 0 {
+        return Vec::new();
+    }
+    vec![LineFragment::new(
+        0..lines1,
+        0..lines2,
+        0..text1.len(),
+        0..text2.len(),
+        None,
+    )]
 }
 
 impl SideData {
@@ -391,6 +415,28 @@ mod tests {
         assert_eq!(d.hunks()[0].kind, HunkKind::Deleted);
         let d = diff("a\nb\n", "a\nc\n");
         assert_eq!(d.hunks()[0].kind, HunkKind::Modified);
+    }
+
+    #[test]
+    fn added_file_is_one_hunk() {
+        let text = "a\n\nb\n\nc";
+        let d = diff("", text);
+        assert_eq!(d.hunks().len(), 1);
+        assert_eq!(d.hunks()[0].kind, HunkKind::Added);
+        assert_eq!(d.hunks()[0].lines, [0..0, 0..5]);
+
+        let d = diff(text, "");
+        assert_eq!(d.hunks().len(), 1);
+        assert_eq!(d.hunks()[0].kind, HunkKind::Deleted);
+        assert_eq!(d.hunks()[0].lines, [0..5, 0..0]);
+    }
+
+    #[test]
+    fn added_file_leaves_line_after_last_newline_unchanged() {
+        let d = diff("", "a\n\nb\n");
+        assert_eq!(d.hunks().len(), 1);
+        assert_eq!(d.hunks()[0].lines, [0..0, 0..3]);
+        assert_eq!(d.hunk_at(Side::Right, 3), None);
     }
 
     #[test]
