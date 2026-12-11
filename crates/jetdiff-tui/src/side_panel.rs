@@ -3,7 +3,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jetdiff_app::{
-    CommitRow, Commits, Files, LOCAL_CHANGES, Selected, age, count_label, file_name,
+    ALL_REPOS, CommitRow, Commits, Files, LOCAL_CHANGES, Selected, age, count_label, file_name,
 };
 use jetdiff_files::{FileStatus, RowKind};
 use jetdiff_viewmodel::columns::display_width;
@@ -29,8 +29,8 @@ const MIN_COMMITS_HEIGHT: u16 = 3;
 const BRANCH_MARK: &str = " ⎇ ";
 /// Stands for the branch icon on a repo in the file tree without a Nerd Font.
 const REPO_MARK: &str = "⎇ ";
-/// Stands for the folder icon on the workspace without a Nerd Font.
-const WORKSPACE_MARK: &str = " ▣ ";
+/// In front of the row back to all repos in a workspace.
+const BACK_MARK: &str = " ← ";
 
 /// The columns in a row in the tree: margin, indent per level, the arrow in front of a folder (or the same
 /// space in front of a file), and the edge to the right of the side panel.
@@ -420,13 +420,8 @@ impl SidePanel {
             };
             let mut spans = vec![Span::raw(" ".repeat(INDENT * commits.indent(i)))];
             match commits.row(i) {
-                CommitRow::Workspace(label) => {
-                    if self.icons {
-                        spans.extend([Span::raw(" "), icon(folder_icon())]);
-                    } else {
-                        spans.push(Span::styled(WORKSPACE_MARK, graph));
-                    }
-                    spans.push(Span::raw(label.to_owned()));
+                CommitRow::AllRepos => {
+                    spans.extend([Span::styled(BACK_MARK, graph), Span::raw(ALL_REPOS)]);
                 }
                 CommitRow::Branch(label) => {
                     if self.icons {

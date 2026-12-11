@@ -69,7 +69,7 @@ Syntax colors for Kotlin, Java, TypeScript/TSX/JavaScript, Rust, Go, Python, Lua
 
 A task often spans several repos. Started in a folder that is not a repo itself, with repos as its subfolders, jetdiff shows them together: each repo's branch against its own base branch, in one file tree with each repo as a folder at the top. Repos without changes are left out of the tree. The same works without arguments from inside such a folder.
 
-The commit list has the workspace at the top, which is every repo together. Under it each repo has its own branch, Local changes and the branch's own commits, so one repo can be looked at alone. Rollback, the walkthrough and reloading when files change work across the repos.
+The commit list starts with one row per repo with changes, with its branch. A click on one goes into that repo alone, with its branch, Local changes and the branch's own commits, and All repos at the top goes back. Rollback, the walkthrough and reloading when files change work across the repos.
 
 ## Walkthrough
 

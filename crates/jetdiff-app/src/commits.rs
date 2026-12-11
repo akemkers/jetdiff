@@ -1,8 +1,9 @@
 //! The commit list: Branch at the top, with Local changes and the branch's own commits under it as its
 //! slices. Without own commits Branch is the same as Local changes, so its row is hidden. On the base
-//! branch the newest commits on HEAD follow Local changes instead. In a workspace the workspace is at
-//! the top, with each repo's Branch and its slices under it. The cursor and the selection are kept as
-//! what the row shows, not as a row, so they survive a read.
+//! branch the newest commits on HEAD follow Local changes instead. In a workspace the list starts with
+//! one row per repo with changes, and going into a repo shows only that repo, under a row back to
+//! all repos. The cursor and the selection are kept as what the row shows, not as a row, so they
+//! survive a read.
 
 mod rows;
 mod selected;
@@ -25,6 +26,9 @@ pub struct RepoHistory {
     pub(crate) name: Option<String>,
     pub(crate) branch_name: Option<String>,
     pub(crate) history: History,
+    /// In a workspace, whether the repo's Branch has changed files. `None` when it wasn't read, so
+    /// the last known answer stays.
+    pub(crate) has_changes: Option<bool>,
 }
 
 impl RepoHistory {
@@ -33,13 +37,16 @@ impl RepoHistory {
             name,
             branch_name,
             history,
+            has_changes: None,
         }
     }
 }
 
+pub const ALL_REPOS: &str = "All repos";
+
 pub enum CommitRow<'a> {
-    /// The folder name of the workspace.
-    Workspace(&'a str),
+    /// In one repo of a workspace, back to all of them.
+    AllRepos,
     /// The branch name, or `Branch` when HEAD is detached. In a workspace with the repo's name in front.
     Branch(&'a str),
     LocalChanges,
@@ -98,7 +105,7 @@ impl Commits {
 
     pub fn row(&self, row: usize) -> CommitRow<'_> {
         match &self.rows[row].kind {
-            RowKind::Workspace(label) => CommitRow::Workspace(label),
+            RowKind::AllRepos => CommitRow::AllRepos,
             RowKind::Branch(label) => CommitRow::Branch(label),
             RowKind::LocalChanges => CommitRow::LocalChanges,
             RowKind::Commit(commit) => CommitRow::Commit(commit),
@@ -118,11 +125,12 @@ impl Commits {
     }
 
     pub fn is_cursor(&self, row: usize) -> bool {
-        self.row_of(&self.cursor) == row
+        self.cursor_row() == row
     }
 
+    /// In a workspace no row is selected while every repo is shown.
     pub fn is_selected(&self, row: usize) -> bool {
-        self.row_of(&self.selected) == row
+        self.row_of(&self.selected) == Some(row)
     }
 
     /// What is selected, in words, for the model that writes a walkthrough.
@@ -163,26 +171,44 @@ impl Commits {
 
     /// After a read. `selected` is what the repo source shows now.
     pub fn set_commits(&mut self, histories: Vec<RepoHistory>, selected: Selected) {
+        self.selected = selected;
         self.set_histories(histories);
         self.cursor = self.cursor.clone().within(&self.histories);
-        self.selected = selected;
     }
 
-    fn set_histories(&mut self, histories: Vec<RepoHistory>) {
-        self.rows = match &self.workspace {
-            Some(workspace) => rows::workspace_rows(workspace, &histories),
-            None => histories.iter().flat_map(rows::repo_rows).collect(),
-        };
+    fn set_histories(&mut self, mut histories: Vec<RepoHistory>) {
+        for history in &mut histories {
+            if history.has_changes.is_none() {
+                history.has_changes = self
+                    .histories
+                    .iter()
+                    .find(|known| known.name == history.name)
+                    .and_then(|known| known.has_changes);
+            }
+        }
         self.histories = histories;
+        self.lay_out();
+    }
+
+    /// In a workspace the rows follow what is selected.
+    fn lay_out(&mut self) {
+        self.rows = match &self.workspace {
+            Some(_) => rows::workspace_rows(&self.histories, &self.selected),
+            None => self.histories.iter().flat_map(rows::repo_rows).collect(),
+        };
     }
 
     /// For when the view could not switch.
     pub fn set_selected(&mut self, selected: Selected) {
         self.selected = selected;
+        self.lay_out();
     }
 
     pub fn move_cursor(&mut self, down: bool) -> usize {
-        let row = step(self.row_of(&self.cursor), down, self.len());
+        let row = match self.row_of(&self.cursor) {
+            Some(row) => step(row, down, self.len()),
+            None => 0,
+        };
         self.cursor = self.selected_at(row);
         row
     }
@@ -195,25 +221,31 @@ impl Commits {
             return None;
         }
         self.selected = selected.clone();
+        self.lay_out();
         Some(selected)
     }
 
     pub fn select_at_cursor(&mut self) -> Option<Selected> {
-        self.select(self.row_of(&self.cursor))
+        self.select(self.cursor_row())
     }
 
-    /// From the selection, not the cursor.
+    /// From the selection, not the cursor. The first row while all repos in a workspace are shown.
     pub fn row_next_to_selected(&self, down: bool) -> usize {
-        step(self.row_of(&self.selected), down, self.len())
+        match self.row_of(&self.selected) {
+            Some(row) => step(row, down, self.len()),
+            None => 0,
+        }
     }
 
-    /// A row that is gone gives where `Selected::within` sends it.
-    fn row_of(&self, selected: &Selected) -> usize {
+    fn cursor_row(&self) -> usize {
+        self.row_of(&self.cursor).unwrap_or_default()
+    }
+
+    /// A row that is gone gives where `Selected::within` sends it. `None` while all repos in a
+    /// workspace are shown, which has no row.
+    fn row_of(&self, selected: &Selected) -> Option<usize> {
         let selected = selected.clone().within(&self.histories);
-        self.rows
-            .iter()
-            .position(|row| row.selected == selected)
-            .unwrap_or_default()
+        self.rows.iter().position(|row| row.selected == selected)
     }
 
     fn selected_at(&self, row: usize) -> Selected {
@@ -287,7 +319,7 @@ mod tests {
         (0..commits.len())
             .map(|row| {
                 let text = match commits.row(row) {
-                    CommitRow::Workspace(label) => format!("workspace {label}"),
+                    CommitRow::AllRepos => "all repos".to_owned(),
                     CommitRow::Branch(label) => format!("branch {label}"),
                     CommitRow::LocalChanges => LOCAL_CHANGES.to_owned(),
                     CommitRow::Commit(commit) => commit.hash.clone(),
@@ -398,50 +430,73 @@ mod tests {
     }
 
     fn workspace() -> Commits {
+        let mut clean = in_repo("docs", "main", earlier(&[]));
+        clean.has_changes = Some(false);
+        let mut api = in_repo("api", "feature", own(&["a"]));
+        api.has_changes = Some(true);
         Commits::workspace(
             "work".into(),
-            vec![
-                in_repo("api", "feature", own(&["a"])),
-                in_repo("web", "main", earlier(&["b"])),
-            ],
+            vec![api, clean, in_repo("web", "main", earlier(&["b"]))],
         )
     }
 
     #[test]
-    fn workspace_with_each_repo_under_it() {
+    fn all_repos_shows_the_repos_with_changes() {
         let commits = workspace();
         assert_eq!(
             subjects(&commits),
             [
-                (0, "workspace work".into()),
                 (0, "branch api · feature".into()),
-                (1, LOCAL_CHANGES.into()),
-                (1, "a".into()),
-                // Only own commits, and Branch is kept without them
-                (0, "branch web · main".into()),
-                (1, LOCAL_CHANGES.into()),
+                (0, "branch web · main".into())
             ]
         );
-        assert!(commits.is_selected(0));
+        assert!(!commits.is_selected(0) && commits.is_cursor(0));
         assert_eq!(commits.branch_label(), "work");
-        let lines: Vec<bool> = (0..commits.len())
-            .map(|row| commits.line_below(row))
-            .collect();
-        assert_eq!(lines, [false, true, true, false, true, false]);
+        assert!(!commits.line_below(0));
     }
 
     #[test]
-    fn workspace_selection_is_in_a_repo() {
+    fn a_repo_shows_only_itself_under_all_repos() {
         let mut commits = workspace();
+        assert_eq!(commits.select(0), Some(Selected::branch().in_repo("api")));
+        assert_eq!(
+            subjects(&commits),
+            [
+                (0, "all repos".into()),
+                (0, "branch api · feature".into()),
+                (1, LOCAL_CHANGES.into()),
+                (1, "a".into()),
+            ]
+        );
+        assert!(commits.is_selected(1));
+        let lines: Vec<bool> = (0..commits.len())
+            .map(|row| commits.line_below(row))
+            .collect();
+        assert_eq!(lines, [false, true, true, false]);
         let a = commits.select(3).unwrap();
         assert_eq!(a, Selected::commit("a").in_repo("api"));
-        assert_eq!(commits.select(4), Some(Selected::branch().in_repo("web")));
         assert!(
             commits
                 .describe_selected()
-                .starts_with("In the repo web: Branch main")
+                .starts_with("In the repo api: Commit a")
         );
-        // A commit that is gone gives the repo's Branch, and a repo that is gone the workspace
+        // Back to all repos, which a read that didn't look at every repo keeps
+        assert_eq!(commits.select(0), Some(Selected::branch()));
+        commits.set_commits(
+            vec![
+                in_repo("api", "feature", own(&["a"])),
+                in_repo("docs", "main", earlier(&[])),
+                in_repo("web", "main", earlier(&["b"])),
+            ],
+            Selected::branch(),
+        );
+        assert_eq!(commits.len(), 2);
+    }
+
+    #[test]
+    fn workspace_selection_falls_back() {
+        // A commit that is gone gives the repo's Branch, and a repo that is gone all repos
+        let a = Selected::commit("a").in_repo("api");
         let histories = vec![in_repo("api", "feature", own(&["c"]))];
         assert_eq!(a.within(&histories), Selected::branch().in_repo("api"));
         assert_eq!(

@@ -17,7 +17,7 @@ pub mod walkthrough;
 pub mod watcher;
 
 pub use actions::{RollbackRequest, cursor_location, rollback_request};
-pub use commits::{CommitRow, Commits, LOCAL_CHANGES, RepoHistory, Selected, age};
+pub use commits::{ALL_REPOS, CommitRow, Commits, LOCAL_CHANGES, RepoHistory, Selected, age};
 pub use config::Config;
 pub use content::{build_diff, empty_diff};
 pub use file_pair::FilePair;
