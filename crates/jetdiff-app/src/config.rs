@@ -43,6 +43,13 @@ pub struct Terminal {
     pub smooth_scroll: bool,
 }
 
+/// The template's settings, as when there is no config file.
+impl Default for Config {
+    fn default() -> Self {
+        parse(TEMPLATE).expect("the template is valid")
+    }
+}
+
 pub fn load() -> Result<Config, String> {
     let Some(path) = path() else {
         return parse(TEMPLATE);

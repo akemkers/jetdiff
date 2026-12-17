@@ -11,3 +11,6 @@ jetdiff-core = { path = "../jetdiff-core" }
 jetdiff-files = { path = "../jetdiff-files" }
 jetdiff-git = { path = "../jetdiff-git" }
 jetdiff-viewmodel = { path = "../jetdiff-viewmodel" }
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

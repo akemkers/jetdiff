@@ -4,6 +4,8 @@
 //! contents in the side panel. The keymap bar spans the window under both.
 
 mod side_panel;
+#[cfg(test)]
+mod tests;
 mod walkthrough;
 
 use gpui::{

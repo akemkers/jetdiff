@@ -19,6 +19,10 @@ mod notification_slot_view;
 mod repo_view;
 mod settings;
 mod side_panel_size;
+#[cfg(test)]
+mod temp_repo;
+#[cfg(test)]
+mod test_app;
 mod text;
 mod theme;
 mod walkthrough_view;

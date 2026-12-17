@@ -1,5 +1,8 @@
 //! A File pair: the diff of the two files, read again on a source reload.
 
+#[cfg(test)]
+mod tests;
+
 use gpui::{App, Context, Entity, FocusHandle, Focusable, Render, Window, div, prelude::*};
 use jetdiff_app::FilePair;
 use jetdiff_viewmodel::FileDiff;
