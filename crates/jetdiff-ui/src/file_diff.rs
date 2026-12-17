@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use gpui::{
     ClipboardItem, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, ScrollWheelEvent, Window,
+    MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Point, Render, ScrollEvent, Window,
     actions, canvas, div, prelude::*, px,
 };
 use jetdiff_app::help::DIFF_KEYMAP_BAR;
@@ -469,7 +469,7 @@ impl FileDiffView {
             - code_viewer::text_width(&self.mode, code_layout, bounds)
     }
 
-    fn on_scroll(&mut self, ev: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_scroll(&mut self, ev: &ScrollEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(viewport) = self.viewport() else {
             return;
         };
@@ -493,7 +493,7 @@ impl FileDiffView {
     /// A click gives focus and moves the cursor to the line. A click on a fold opens it on both sides
     /// (`DiffLineSeparatorRenderer.doAction`).
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         self.keys.reset();
         self.overlay.close();
         let Some(target) = self.hit(ev.position) else {
@@ -634,7 +634,7 @@ impl Render for FileDiffView {
             .on_action(cx.listener(Self::toggle_help))
             .on_action(cx.listener(Self::hide_help))
             .on_action(cx.listener(Self::toggle_diff_mode))
-            .on_scroll_wheel(cx.listener(Self::on_scroll))
+            .on_scroll(cx.listener(Self::on_scroll))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .when(hovered, |d| d.cursor_pointer())

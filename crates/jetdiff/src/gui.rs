@@ -1,8 +1,7 @@
 //! The GPUI window.
 
 use gpui::{
-    App, AppContext, Application, Bounds, Context, Focusable, Render, WindowBounds, WindowOptions,
-    px, size,
+    App, AppContext, Bounds, Context, Focusable, Render, WindowBounds, WindowOptions, px, size,
 };
 use jetdiff_app::Config;
 use jetdiff_ui::{Assets, FilePairView, Quit, RepoView, Settings, key_bindings, load_font};
@@ -10,7 +9,7 @@ use jetdiff_ui::{Assets, FilePairView, Quit, RepoView, Settings, key_bindings, l
 use crate::Content;
 
 pub fn run(content: Content, title: String, config: Config) {
-    Application::new()
+    gpui_platform::application()
         .with_assets(Assets)
         .run(move |cx: &mut App| {
             bind_keys(cx);
@@ -24,13 +23,13 @@ pub fn run(content: Content, title: String, config: Config) {
                     RepoView::new(*repo_source, commits, cx)
                 }),
             }
-            cx.on_window_closed(|cx| cx.quit()).detach();
+            cx.on_window_closed(|cx, _| cx.quit()).detach();
             cx.activate(true);
         });
 }
 
 fn bind_keys(cx: &mut App) {
-    cx.bind_keys(key_bindings());
+    cx.bind_keys(key_bindings(cx));
     cx.on_action(|_: &Quit, cx| cx.quit());
 }
 
@@ -45,7 +44,7 @@ fn open<V: Render + Focusable>(
         size(s.width * 0.95, s.height * 0.95)
     });
     let bounds = Bounds::centered(None, start, cx);
-    cx.open_window(
+    let window = cx.open_window(
         WindowOptions {
             window_bounds: Some(WindowBounds::Maximized(bounds)),
             titlebar: Some(gpui::TitlebarOptions {
@@ -57,9 +56,10 @@ fn open<V: Render + Focusable>(
         },
         |window, cx| {
             let view = cx.new(build);
-            window.focus(&view.focus_handle(cx));
+            window.focus(&view.focus_handle(cx), cx);
             view
         },
-    )
-    .expect("could not open window");
+    );
+    cx.spawn(async move |_| window.await.expect("could not open window"))
+        .detach();
 }

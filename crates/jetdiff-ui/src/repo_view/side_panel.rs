@@ -166,7 +166,7 @@ impl RepoView {
         let hidden = (!self.files_open && tree.is_focused(window))
             || (!self.commits_open && commits.is_some_and(|list| list.is_focused(window)));
         if hidden {
-            window.focus(&self.diff.focus_handle(cx));
+            window.focus(&self.diff.focus_handle(cx), cx);
         }
     }
 }

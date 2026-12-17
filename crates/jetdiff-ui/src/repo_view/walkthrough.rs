@@ -156,7 +156,7 @@ impl RepoView {
                     view.set_split_share(split_share, cx);
                 });
                 walkthrough.shown = true;
-                window.focus(&walkthrough.view.focus_handle(cx));
+                window.focus(&walkthrough.view.focus_handle(cx), cx);
             }
             Status::CanWrite => self.question = Some(Question::Write),
             Status::Writing => self.question = Some(Question::Stop),
@@ -245,7 +245,7 @@ impl RepoView {
             self.diff
                 .update(cx, |diff, cx| diff.set_split_share(split_share, cx));
         }
-        window.focus(&self.diff.focus_handle(cx));
+        window.focus(&self.diff.focus_handle(cx), cx);
         cx.notify();
     }
 

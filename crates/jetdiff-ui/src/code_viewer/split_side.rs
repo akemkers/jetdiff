@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use gpui::{App, Bounds, Pixels, ShapedLine, SharedString, Window, fill, point, px};
+use gpui::{App, Bounds, Pixels, ShapedLine, SharedString, TextAlign, Window, fill, point, px};
 use jetdiff_viewmodel::{FileDiff, Folding, LineLayout, SideGeometry};
 
 use super::code_paint::{
@@ -193,7 +193,8 @@ impl SplitSide<'_> {
                 );
                 if let Some(shaped) = &entry.text.shaped {
                     let origin = point(px(text_x), px(top + self.style.text_dy));
-                    let _ = shaped.paint(origin, px(line_height), window, cx);
+                    let _ =
+                        shaped.paint(origin, px(line_height), TextAlign::Left, None, window, cx);
                 }
             }
         });
@@ -227,7 +228,14 @@ impl SplitSide<'_> {
                         .number
                 };
                 let x = geom.number_x(f32::from(number.width));
-                let _ = number.paint(point(px(x), px(y)), px(line_height), window, cx);
+                let _ = number.paint(
+                    point(px(x), px(y)),
+                    px(line_height),
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
             }
         });
     }

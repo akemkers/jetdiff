@@ -96,7 +96,7 @@ The split between `viewmodel`/`app` and `ui` is the most important one. All logi
 | Git | The `git` CLI | Same result as `git diff`, with the user's config and rename detection |
 | Syntax | tree-sitter, both files in full | Deleted lines get the right syntax |
 | Threads | Diff and highlighting in the background, wait at most about 200 ms before a spinner | No flashing on fast diffs |
-| Shaders | GPUI `runtime_shaders` | The Metal Toolchain is missing locally. Can be switched once it's installed |
+| Shaders | `gpui_platform` with `runtime_shaders` | The Metal Toolchain is missing locally. Can be switched once it's installed |
 
 ## Phases
 

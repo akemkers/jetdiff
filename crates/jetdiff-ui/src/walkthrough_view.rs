@@ -425,7 +425,7 @@ impl WalkthroughView {
     /// Scrolled with smooth scroll from where the page is, also after the wheel moved it.
     fn scroll_to(&mut self, y: f32, cx: &mut Context<Self>) {
         let shown = -f32::from(self.scroll.offset().y);
-        let max = f32::from(self.scroll.max_offset().height);
+        let max = f32::from(self.scroll.max_offset().y);
         let at = |y: f32| ScrollState { y: [y, y], x: 0. };
         self.animator.jump(at(shown));
         self.animator.animate(at(y.clamp(0., max)), Instant::now());

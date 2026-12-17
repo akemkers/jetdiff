@@ -257,7 +257,7 @@ impl Render for FileTree {
                     }),
                 )
                 .size_full()
-                .track_scroll(self.scroll.clone()),
+                .track_scroll(&self.scroll),
             )
     }
 }

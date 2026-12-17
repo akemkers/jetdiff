@@ -4,7 +4,9 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, Bounds, Hsla, Pixels, Point, ShapedLine, SharedString, Window, point, px};
+use gpui::{
+    App, Bounds, Hsla, Pixels, Point, ShapedLine, SharedString, TextAlign, Window, point, px,
+};
 use jetdiff_core::side::Side;
 use jetdiff_viewmodel::{
     InlineHighlight, LineLayout, UnifiedDiff, UnifiedFolding, UnifiedGeometry,
@@ -267,7 +269,8 @@ impl Frame<'_> {
                 );
                 if let Some(shaped) = &entry.text.shaped {
                     let origin = point(px(text_x), px(top + painter.style.text_dy));
-                    let _ = shaped.paint(origin, px(line_height), window, cx);
+                    let _ =
+                        shaped.paint(origin, px(line_height), TextAlign::Left, None, window, cx);
                 }
             }
         });
@@ -298,7 +301,14 @@ impl Frame<'_> {
                         continue;
                     };
                     let x = self.geom.number_x(side, f32::from(number.width));
-                    let _ = number.paint(point(px(x), px(y)), px(line_height), window, cx);
+                    let _ = number.paint(
+                        point(px(x), px(y)),
+                        px(line_height),
+                        TextAlign::Left,
+                        None,
+                        window,
+                        cx,
+                    );
                 }
             }
         });

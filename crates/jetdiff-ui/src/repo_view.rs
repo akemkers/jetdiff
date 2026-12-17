@@ -283,7 +283,7 @@ impl RepoView {
     ) {
         self.side_panel_open = !self.side_panel_open;
         if !self.side_panel_open && self.walkthrough_view().is_none() {
-            window.focus(&self.diff.focus_handle(cx));
+            window.focus(&self.diff.focus_handle(cx), cx);
         }
         cx.notify();
     }
@@ -292,20 +292,20 @@ impl RepoView {
         if self.diff.focus_handle(cx).is_focused(window) {
             let (tree, commits) = self.open_panes(cx);
             if let Some(pane) = tree.or(commits) {
-                window.focus(&pane);
+                window.focus(&pane, cx);
             }
         }
     }
 
     fn focus_right(&mut self, _: &FocusRight, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus(&self.focus_handle(cx));
+        window.focus(&self.focus_handle(cx), cx);
     }
 
     fn focus_down(&mut self, _: &FocusDown, window: &mut Window, cx: &mut Context<Self>) {
         if let (Some(tree), Some(commits)) = self.open_panes(cx)
             && tree.is_focused(window)
         {
-            window.focus(&commits);
+            window.focus(&commits, cx);
         }
     }
 
@@ -313,7 +313,7 @@ impl RepoView {
         if let (Some(tree), Some(commits)) = self.open_panes(cx)
             && commits.is_focused(window)
         {
-            window.focus(&tree);
+            window.focus(&tree, cx);
         }
     }
 }

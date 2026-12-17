@@ -2,7 +2,7 @@
 //! file by file. After the last step, the files no step covers.
 
 use gpui::{
-    AnyElement, Context, Div, FontWeight, ScrollWheelEvent, canvas, div, prelude::*, px, relative,
+    AnyElement, Context, Div, FontWeight, ScrollEvent, canvas, div, prelude::*, px, relative,
 };
 use jetdiff_app::walkthrough::{Page, Reading};
 use jetdiff_files::FileStatus;
@@ -182,9 +182,9 @@ impl WalkthroughView {
                     .rounded(s(4.))
                     .overflow_hidden()
                     .child(self.with_split_share_handle(item, excerpt, code, cx))
-                    .on_scroll_wheel({
+                    .on_scroll({
                         let excerpt = excerpt.clone();
-                        cx.listener(move |_, ev: &ScrollWheelEvent, _, cx| {
+                        cx.listener(move |_, ev: &ScrollEvent, _, cx| {
                             let delta_x = f32::from(ev.delta.pixel_delta(px(line_height)).x);
                             if excerpt.scroll_x_by(-delta_x) {
                                 cx.notify();

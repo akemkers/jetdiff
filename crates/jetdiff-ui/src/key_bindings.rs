@@ -1,7 +1,9 @@
 //! The keys outside the diff as GPUI key bindings, under jetdiff's key context, so they only apply
 //! when the focus is inside `RepoView` or `FilePairView`.
 
-use gpui::{KeyBinding, actions};
+use std::rc::Rc;
+
+use gpui::{Action, App, KeyBinding, KeyBindingContextPredicate, actions};
 use jetdiff_app::{AppCommand, BINDINGS};
 
 use crate::file_diff::{ResetZoom, ToggleDiffMode, ZoomIn, ZoomOut};
@@ -17,33 +19,45 @@ pub const KEY_CONTEXT: &str = "jetdiff";
 actions!(jetdiff, [Quit]);
 
 /// The rest of the keys go through the vim parser in `FileDiffView`.
-pub fn key_bindings() -> Vec<KeyBinding> {
+pub fn key_bindings(cx: &App) -> Vec<KeyBinding> {
+    let context =
+        Rc::new(KeyBindingContextPredicate::parse(KEY_CONTEXT).expect("valid key context"));
     BINDINGS
         .iter()
-        .map(|&(keys, command)| key_binding(keys, command))
+        .map(|&(keys, command)| {
+            // `load` resolves `secondary` to Cmd or Ctrl, which `KeyBinding::new` doesn't
+            KeyBinding::load(
+                keys,
+                action(command),
+                Some(context.clone()),
+                false,
+                None,
+                cx,
+            )
+            .unwrap_or_else(|e| panic!("invalid key binding {keys:?}: {e}"))
+        })
         .collect()
 }
 
-fn key_binding(keys: &str, command: AppCommand) -> KeyBinding {
-    let context = Some(KEY_CONTEXT);
+fn action(command: AppCommand) -> Box<dyn Action> {
     match command {
-        AppCommand::ZoomIn => KeyBinding::new(keys, ZoomIn, context),
-        AppCommand::ZoomOut => KeyBinding::new(keys, ZoomOut, context),
-        AppCommand::ResetZoom => KeyBinding::new(keys, ResetZoom, context),
-        AppCommand::FocusLeft => KeyBinding::new(keys, FocusLeft, context),
-        AppCommand::FocusDown => KeyBinding::new(keys, FocusDown, context),
-        AppCommand::FocusUp => KeyBinding::new(keys, FocusUp, context),
-        AppCommand::FocusRight => KeyBinding::new(keys, FocusRight, context),
-        AppCommand::ToggleSidePanel => KeyBinding::new(keys, ToggleSidePanel, context),
-        AppCommand::ToggleDiffMode => KeyBinding::new(keys, ToggleDiffMode, context),
-        AppCommand::NextFile => KeyBinding::new(keys, NextFile, context),
-        AppCommand::PrevFile => KeyBinding::new(keys, PrevFile, context),
-        AppCommand::NextCommit => KeyBinding::new(keys, NextCommit, context),
-        AppCommand::ToggleWalkthrough => KeyBinding::new(keys, ToggleWalkthrough, context),
-        AppCommand::PrevCommit => KeyBinding::new(keys, PrevCommit, context),
-        AppCommand::SourceReload => KeyBinding::new(keys, SourceReload, context),
-        AppCommand::ToggleHelp => KeyBinding::new(keys, ToggleHelp, context),
-        AppCommand::HideHelp => KeyBinding::new(keys, HideHelp, context),
-        AppCommand::Quit => KeyBinding::new(keys, Quit, context),
+        AppCommand::ZoomIn => Box::new(ZoomIn),
+        AppCommand::ZoomOut => Box::new(ZoomOut),
+        AppCommand::ResetZoom => Box::new(ResetZoom),
+        AppCommand::FocusLeft => Box::new(FocusLeft),
+        AppCommand::FocusDown => Box::new(FocusDown),
+        AppCommand::FocusUp => Box::new(FocusUp),
+        AppCommand::FocusRight => Box::new(FocusRight),
+        AppCommand::ToggleSidePanel => Box::new(ToggleSidePanel),
+        AppCommand::ToggleDiffMode => Box::new(ToggleDiffMode),
+        AppCommand::NextFile => Box::new(NextFile),
+        AppCommand::PrevFile => Box::new(PrevFile),
+        AppCommand::NextCommit => Box::new(NextCommit),
+        AppCommand::ToggleWalkthrough => Box::new(ToggleWalkthrough),
+        AppCommand::PrevCommit => Box::new(PrevCommit),
+        AppCommand::SourceReload => Box::new(SourceReload),
+        AppCommand::ToggleHelp => Box::new(ToggleHelp),
+        AppCommand::HideHelp => Box::new(HideHelp),
+        AppCommand::Quit => Box::new(Quit),
     }
 }

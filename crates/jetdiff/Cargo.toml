@@ -6,11 +6,12 @@ license.workspace = true
 
 [features]
 default = ["gui", "tui"]
-gui = ["dep:gpui", "dep:jetdiff-ui"]
+gui = ["dep:gpui", "dep:gpui_platform", "dep:jetdiff-ui"]
 tui = ["dep:jetdiff-tui"]
 
 [dependencies]
 gpui = { workspace = true, optional = true }
+gpui_platform = { workspace = true, optional = true }
 jetdiff-app = { path = "../jetdiff-app" }
 jetdiff-git = { path = "../jetdiff-git" }
 jetdiff-ui = { path = "../jetdiff-ui", optional = true }

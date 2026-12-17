@@ -16,10 +16,10 @@ Two views are public:
 use jetdiff_ui::{Assets, FilePairView, Quit, RepoView, Settings, key_bindings, load_font};
 
 let config = jetdiff_app::config::load()?;
-Application::new().with_assets(Assets).run(move |cx| {
+gpui_platform::application().with_assets(Assets).run(move |cx| {
     load_font(cx);
     cx.set_global(Settings::new(&config, env!("CARGO_PKG_VERSION")));
-    cx.bind_keys(key_bindings());
+    cx.bind_keys(key_bindings(cx));
     cx.on_action(|_: &Quit, cx| cx.quit());
     // A File pair:
     cx.new(|cx| FilePairView::new(file_pair, diff, cx));
