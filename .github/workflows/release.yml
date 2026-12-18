@@ -27,9 +27,9 @@ jobs:
     - name: Check the version
       run: scripts/release/check-version.sh "${GITHUB_REF_NAME#v}"
     - name: Run tests
-      run: cargo test --workspace --locked
+      run: cargo test --workspace --locked --features jetdiff/self-update
     - name: Build
-      run: cargo build --release --locked -p jetdiff
+      run: cargo build --release --locked -p jetdiff --features self-update
     - name: Package
       run: scripts/release/package.sh target/release/jetdiff "${GITHUB_REF_NAME#v}"
     # gh uploads the files before the release is published, so install.sh never finds a release without them

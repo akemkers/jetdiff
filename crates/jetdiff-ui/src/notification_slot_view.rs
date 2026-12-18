@@ -18,7 +18,14 @@ const SPINNER: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '�
 /// How long each spinner frame shows. Also how often a progress is drawn again.
 const SPINNER_FRAME: Duration = Duration::from_millis(100);
 
+#[cfg(feature = "self-update")]
+mod release;
+#[cfg(feature = "self-update")]
+mod update;
+
 pub struct NotificationSlotView {
+    #[cfg(feature = "self-update")]
+    update: Option<update::Update>,
     slot: NotificationSlot,
     /// Repaints when the brief notification expires. A new brief notification drops the previous one.
     repaint: Option<Task<()>>,
@@ -31,6 +38,8 @@ pub struct NotificationSlotView {
 impl Default for NotificationSlotView {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "self-update")]
+            update: None,
             slot: Default::default(),
             repaint: None,
             spin: None,
@@ -40,6 +49,12 @@ impl Default for NotificationSlotView {
 }
 
 impl NotificationSlotView {
+    pub fn new(_cx: &mut Context<Self>) -> Self {
+        #[cfg(feature = "self-update")]
+        Self::check_for_update(_cx);
+        Self::default()
+    }
+
     pub fn set_scale(&mut self, scale: f32, cx: &mut Context<Self>) {
         self.scale = scale;
         cx.notify();
@@ -94,23 +109,23 @@ impl Render for NotificationSlotView {
                 (NotificationLevel::Info, text)
             }
         });
-        div()
-            .absolute()
-            .bottom_full()
-            .left_0()
-            .right_0()
-            .children(shown.map(|(level, text)| {
-                let colors = level.colors(&palette);
-                div()
-                    .px(scaled(HORIZONTAL_PADDING))
-                    .py(scaled(VERTICAL_PADDING))
-                    .bg(colors.background)
-                    .border_t_1()
-                    .border_color(palette.border)
-                    .text_color(colors.text)
-                    .font_family(FAMILY)
-                    .text_size(scaled(TEXT_SIZE))
-                    .child(text)
-            }))
+        #[cfg(feature = "self-update")]
+        let update = shown.is_none().then(|| self.update_banner(cx)).flatten();
+        let overlay = div().absolute().bottom_full().left_0().right_0();
+        #[cfg(feature = "self-update")]
+        let overlay = overlay.children(update);
+        overlay.children(shown.map(|(level, text)| {
+            let colors = level.colors(&palette);
+            div()
+                .px(scaled(HORIZONTAL_PADDING))
+                .py(scaled(VERTICAL_PADDING))
+                .bg(colors.background)
+                .border_t_1()
+                .border_color(palette.border)
+                .text_color(colors.text)
+                .font_family(FAMILY)
+                .text_size(scaled(TEXT_SIZE))
+                .child(text)
+        }))
     }
 }

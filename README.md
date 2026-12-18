@@ -20,7 +20,9 @@ On macOS with Apple Silicon:
 curl -fsSL https://github.com/akemkers/jetdiff/releases/latest/download/install.sh | sh
 ```
 
-This puts `jetdiff` in `~/.local/bin` and the app in `~/.local/share/jetdiff`, without admin rights. If [Claude Code](https://claude.com/claude-code) is installed, the [plugin](#claude-code-plugin) is installed too. To update, run the same command again. It only changes something when a newer version is out.
+This puts `jetdiff` in `~/.local/bin` and the app in `~/.local/share/jetdiff`, without admin rights. If [Claude Code](https://claude.com/claude-code) is installed, the [plugin](#claude-code-plugin) is installed too. Run the same command again to update both the app and the plugin.
+
+The prebuilt app checks GitHub for updates at launch, at most once a day. Click **What's new** for the release notes or **Update** to update the app. Restart jetdiff to use the new version. Closing the notice hides it for 24 hours. Builds from source skip the check by default.
 
 If `claude` needs arguments of its own, give the whole command in `JETDIFF_CLAUDE`. `JETDIFF_CLAUDE=no` leaves the plugin out.
 

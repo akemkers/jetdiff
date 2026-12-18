@@ -20,7 +20,7 @@ pub struct FilePairView {
 
 impl FilePairView {
     pub fn new(file_pair: FilePair, diff: FileDiff, cx: &mut Context<Self>) -> Self {
-        let notification_slot = cx.new(|_| NotificationSlotView::default());
+        let notification_slot = cx.new(NotificationSlotView::new);
         let paths = file_pair.paths().clone();
         let slot = notification_slot.clone();
         let diff = cx.new(|cx| FileDiffView::standalone(diff, paths, slot, cx));

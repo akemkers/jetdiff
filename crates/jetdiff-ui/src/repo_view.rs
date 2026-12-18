@@ -77,7 +77,7 @@ impl RepoView {
         let first = repo_source.first();
         let selection = cx.new(|_| Selection(first));
         let files = cx.new(|cx| FileTree::new(repo_source.files(), selection.clone(), cx));
-        let notification_slot = cx.new(|_| NotificationSlotView::default());
+        let notification_slot = cx.new(NotificationSlotView::new);
         let diff = cx.new(|cx| {
             FileDiffView::new(
                 empty_diff(),

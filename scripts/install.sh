@@ -84,6 +84,15 @@ install_plugin() {
 [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
   fail "there is only a prebuilt jetdiff for macOS with Apple Silicon. The README says how to build it."
 
+# The GUI replaces only the running bundle and leaves the launcher and plugin alone.
+if [ "${1:-}" = --update-app ]; then
+  installed=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+  tag=$JETDIFF_VERSION
+  version=${tag#v}
+  if newer "$version" "$installed"; then install_app; fi
+  exit 0
+fi
+
 # Never write over a jetdiff that this script didn't put there
 if [ -e "$command" ] && ! grep -qF "$executable" "$command" 2>/dev/null; then
   fail "$command is there already, and not from this script. Remove it, or pick another folder with JETDIFF_BIN."

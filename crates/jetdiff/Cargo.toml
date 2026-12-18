@@ -8,6 +8,7 @@ license.workspace = true
 default = ["gui", "tui"]
 gui = ["dep:gpui", "dep:gpui_platform", "dep:jetdiff-ui"]
 tui = ["dep:jetdiff-tui"]
+self-update = ["jetdiff-ui?/self-update"]
 
 [dependencies]
 gpui = { workspace = true, optional = true }
