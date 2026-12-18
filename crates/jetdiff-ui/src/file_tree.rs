@@ -5,14 +5,16 @@ use std::rc::Rc;
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, ImageSource, KeyDownEvent,
-    Render, Resource, ScrollStrategy, Subscription, TextRun, UniformListScrollHandle, Window, div,
-    font, img, prelude::*, px, uniform_list,
+    ListAlignment, ListOffset, ListState, Render, Resource, Subscription, TextRun, Window, div,
+    font, img, list, prelude::*, px,
 };
 use jetdiff_app::{Files, file_name};
 use jetdiff_files::{ChangedFile, FileStatus, Row, RowKind};
 
 use crate::icons::{branch_icon, chevron_icon, file_icon, folder_icon};
-use crate::list::{GAP, ListKey, PAD_LEFT, PAD_RIGHT, TEXT_SIZE, list_key, selection_and_cursor};
+use crate::list::{
+    GAP, ListKey, PAD_LEFT, PAD_RIGHT, TEXT_SIZE, list_key, repo_header_line, row_background,
+};
 use crate::settings::Settings;
 use crate::text::SANS;
 use crate::theme::UiTheme;
@@ -24,8 +26,15 @@ const ICON_SLOT: f32 = ICON_SIZE + GAP;
 const INDENT: f32 = ICON_SLOT;
 const ROW_HEIGHT: f32 = 26.;
 const GUIDE_LINE_WIDTH: f32 = 1.;
-/// The outline of the cursor, on both sides of the row.
-const CURSOR_OUTLINE: f32 = 2.;
+const REPO_GAP: f32 = 12.;
+
+fn gap_above(i: usize, row: &Row) -> f32 {
+    if i > 0 && matches!(row.kind, RowKind::Dir { repo: true, .. }) {
+        REPO_GAP
+    } else {
+        0.
+    }
+}
 
 /// The selected file, an index in the changed files. `None` when the list is empty. The tree and RepoView
 /// observe it.
@@ -41,7 +50,7 @@ impl Selection {
 pub struct FileTree {
     files: Files,
     selection: Entity<Selection>,
-    scroll: UniformListScrollHandle,
+    scroll: ListState,
     /// Follows the zoom in the diff, like the whole UI in IntelliJ.
     scale: f32,
     /// The width the content needs, unscaled. Recomputed when the changed files are replaced.
@@ -54,9 +63,9 @@ impl FileTree {
     pub fn new(files: Files, selection: Entity<Selection>, cx: &mut Context<Self>) -> Self {
         let observe = cx.observe(&selection, |this, _, cx| this.reveal(cx));
         Self {
+            scroll: ListState::new(files.rows().len(), ListAlignment::Top, px(ROW_HEIGHT)),
             files,
             selection,
-            scroll: UniformListScrollHandle::new(),
             scale: 1.,
             content_width: None,
             focus: cx.focus_handle(),
@@ -66,11 +75,13 @@ impl FileTree {
 
     pub fn set_scale(&mut self, scale: f32, cx: &mut Context<Self>) {
         self.scale = scale;
+        self.scroll.remeasure();
         cx.notify();
     }
 
     pub fn set_changed_files(&mut self, changed_files: Rc<[ChangedFile]>, cx: &mut Context<Self>) {
         self.files.set_changed_files(changed_files);
+        self.refresh_rows();
         self.content_width = None;
         cx.notify();
     }
@@ -84,13 +95,47 @@ impl FileTree {
         }
     }
 
+    fn refresh_rows(&self) {
+        let top = self.scroll.logical_scroll_top();
+        self.scroll
+            .splice(0..self.scroll.item_count(), self.files.rows().len());
+        self.scroll.scroll_to(top);
+    }
+
+    /// Newly opened folders may not have been measured yet.
+    fn reveal_row(&self, row: usize) {
+        let rows = self.files.rows();
+        if row >= rows.len() {
+            return;
+        }
+        let top = self.scroll.logical_scroll_top();
+        let mut bottom = -top.offset_in_item;
+        let height = self.scroll.viewport_bounds().size.height;
+        for i in top.item_ix..=row {
+            bottom += px((ROW_HEIGHT + gap_above(i, &rows[i])) * self.scale);
+            if bottom > height {
+                break;
+            }
+            if i == row && (row > top.item_ix || top.offset_in_item == px(0.)) {
+                return;
+            }
+        }
+        self.scroll.scroll_to(ListOffset {
+            item_ix: row,
+            offset_in_item: px(0.),
+        });
+    }
+
     /// The selected file becomes visible, also when it was selected with the keyboard in a closed folder.
     fn reveal(&mut self, cx: &mut Context<Self>) {
         let Some(file) = self.selection.read(cx).0 else {
             return;
         };
         if let Some(row) = self.files.reveal(file) {
-            self.scroll.scroll_to_item(row, ScrollStrategy::Top);
+            if self.scroll.item_count() != self.files.rows().len() {
+                self.refresh_rows();
+            }
+            self.reveal_row(row);
         }
         cx.notify();
     }
@@ -99,13 +144,20 @@ impl FileTree {
     fn selected(&mut self, file: Option<usize>, cx: &mut Context<Self>) {
         match file {
             Some(file) => self.selection.update(cx, |s, cx| s.set(Some(file), cx)),
-            None => cx.notify(),
+            None => {
+                self.refresh_rows();
+                cx.notify();
+            }
         }
     }
 
-    /// The width the content needs, unscaled, measured in the font the rows use.
-    pub fn content_width(&mut self, window: &Window) -> f32 {
-        *self.content_width.get_or_insert_with(|| {
+    /// The width the content needs, unscaled, measured in the font the rows use. `None` without
+    /// changed files.
+    pub fn content_width(&mut self, window: &Window) -> Option<f32> {
+        if self.files.changed_files().is_empty() {
+            return None;
+        }
+        Some(*self.content_width.get_or_insert_with(|| {
             let measure = |text: &str| {
                 let run = TextRun {
                     len: text.len(),
@@ -125,7 +177,7 @@ impl FileTree {
                 &self.files.rows_all_open(),
                 measure,
             )
-        })
+        }))
     }
 
     fn status_color(theme: &UiTheme, status: FileStatus) -> Hsla {
@@ -150,7 +202,7 @@ impl FileTree {
             }
             ListKey::Select => return,
         };
-        self.scroll.scroll_to_item(row, ScrollStrategy::Top);
+        self.reveal_row(row);
         cx.notify();
     }
 
@@ -200,22 +252,19 @@ impl FileTree {
                 let file = this.files.select(i);
                 this.selected(file, cx)
             }));
-        let base = selection_and_cursor(
-            base,
-            is_selected,
-            i == self.files.cursor(),
-            focused,
-            &palette,
-        );
-        match &row.kind {
-            // A repo in a workspace stands out from the folders in it
+        let background = row_background(is_selected, i == self.files.cursor(), focused, &palette);
+        let is_repo = matches!(row.kind, RowKind::Dir { repo: true, .. });
+        let background = background.or(is_repo.then_some(palette.file_header));
+        let base = base.when_some(background, |row, background| row.bg(background));
+        let content = match &row.kind {
+            // A repo in a workspace is a header over its files
             RowKind::Dir {
                 name,
                 open,
                 repo: true,
                 ..
             } => base
-                .text_color(palette.primary)
+                .child(repo_header_line(&palette, self.scale))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(icon(chevron_icon(*open)))
                 .child(icon(branch_icon()))
@@ -237,6 +286,12 @@ impl FileTree {
                         row.child(div().text_color(palette.muted).child(from))
                     })
             }
+        };
+        let gap = gap_above(i, row);
+        if gap > 0. {
+            div().pt(s(gap)).child(content).into_any_element()
+        } else {
+            content.into_any_element()
         }
     }
 }
@@ -258,18 +313,14 @@ impl Render for FileTree {
             .text_size(px(TEXT_SIZE * self.scale))
             .text_color(cx.global::<Settings>().theme.palette.primary)
             .child(
-                uniform_list(
-                    "files",
-                    self.files.rows().len(),
-                    cx.processor(move |this, range: std::ops::Range<usize>, _, cx| {
+                list(
+                    self.scroll.clone(),
+                    cx.processor(move |this, i, _, cx| {
                         let selected = this.selection.read(cx).0;
-                        range
-                            .map(|i| this.render_row(i, selected, focused, cx))
-                            .collect::<Vec<_>>()
+                        this.render_row(i, selected, focused, cx).into_any_element()
                     }),
                 )
-                .size_full()
-                .track_scroll(&self.scroll),
+                .size_full(),
             )
     }
 }
@@ -297,7 +348,6 @@ fn content_width(
         })
         .fold(0., f32::max)
         + PAD_RIGHT
-        + CURSOR_OUTLINE
 }
 
 #[cfg(test)]
@@ -305,6 +355,36 @@ mod tests {
     use jetdiff_files::Tree;
 
     use super::*;
+
+    #[gpui::test]
+    fn gap_between_repos_is_outside_the_header(cx: &mut gpui::TestAppContext) {
+        let files = ["api/a.rs", "web/b.rs"].map(|path| ChangedFile {
+            path: path.into(),
+            renamed_from: None,
+            status: FileStatus::Modified,
+        });
+        let (tree, cx) = crate::test_app::open(cx, |cx| {
+            let selection = cx.new(|_| Selection(None));
+            FileTree::new(Files::workspace(files.into()), selection, cx)
+        });
+        let scroll = tree.read_with(cx, |tree, _| tree.scroll.clone());
+        assert_eq!(
+            scroll.bounds_for_item(0).unwrap().size.height,
+            px(ROW_HEIGHT)
+        );
+        let web = scroll.bounds_for_item(2).unwrap();
+        assert_eq!(web.size.height, px(ROW_HEIGHT + REPO_GAP));
+        let gap = gpui::point(web.center().x, web.top() + px(REPO_GAP / 2.));
+        cx.simulate_click(gap, Default::default());
+        assert_eq!(scroll.item_count(), 4);
+        cx.simulate_click(web.center(), Default::default());
+        assert_eq!(scroll.item_count(), 3);
+        cx.simulate_keystrokes("enter j enter");
+        assert_eq!(
+            tree.read_with(cx, |tree, cx| tree.selection.read(cx).0),
+            Some(1)
+        );
+    }
 
     #[test]
     fn width_follows_longest_row() {
@@ -314,7 +394,7 @@ mod tests {
             status: FileStatus::Modified,
         };
         let measure = |text: &str| text.chars().count() as f32 * 10.;
-        let edges = PAD_LEFT + PAD_RIGHT + CURSOR_OUTLINE;
+        let edges = PAD_LEFT + PAD_RIGHT;
         // The folder `source` is wider than `a.rs` one level in
         let folder = 2. * ICON_SLOT + 60.;
         let width = |files: &[ChangedFile]| content_width(files, &Tree::new(files).rows(), measure);

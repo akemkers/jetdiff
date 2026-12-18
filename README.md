@@ -67,9 +67,9 @@ Syntax colors for Kotlin, Java, TypeScript/TSX/JavaScript, Rust, Go, Python, Lua
 
 ## Workspaces
 
-A task often spans several repos. Started in a folder that is not a repo itself, with repos as its subfolders, jetdiff shows them together: each repo's branch against its own base branch, in one file tree with each repo as a folder at the top. Repos without changes are left out of the tree. The same works without arguments from inside such a folder.
+A task often spans several repos. Started in a folder that is not a repo itself, with repos as its subfolders, jetdiff shows them together: each repo's branch against its own base branch, in one file tree with each repo as a header over its files. Repos without changes are left out of the tree. The same works without arguments from inside such a folder.
 
-The commit list starts with one row per repo with changes, with its branch. A click on one goes into that repo alone, with its branch, Local changes and the branch's own commits, and All repos at the top goes back. Rollback, the walkthrough and reloading when files change work across the repos.
+The commit list has All repos at the top and one row per repo with changes, with its branch. Each repo has Local changes and the branch's own commits under its row, and a click on any of them shows that repo alone. The chevron at the left of a repo, or a click on the repo when it is already selected, closes and opens it. Rollback, the walkthrough and reloading when files change work across the repos.
 
 ## Walkthrough
 

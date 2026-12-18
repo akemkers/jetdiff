@@ -4,20 +4,21 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use gpui::{
-    App, Context, Div, EventEmitter, FocusHandle, Focusable, ImageSource, KeyDownEvent,
-    ListAlignment, ListState, Render, Resource, SharedString, Window, div, img, list, prelude::*,
-    px, relative,
+    App, Context, Div, EventEmitter, FocusHandle, Focusable, FontWeight, Hsla, ImageSource,
+    KeyDownEvent, ListAlignment, ListState, Render, Resource, SharedString, Stateful, Window, div,
+    img, list, prelude::*, px, relative,
 };
 use jetdiff_app::{ALL_REPOS, CommitRow, Commits, LOCAL_CHANGES, RepoHistory, Selected, age};
 
-use crate::icons::branch_icon;
-use crate::list::{GAP, ListKey, PAD_LEFT, PAD_RIGHT, TEXT_SIZE, list_key, selection_and_cursor};
+use crate::icons::{branch_icon, chevron_icon, folder_icon};
+use crate::list::{
+    GAP, ListKey, PAD_LEFT, PAD_RIGHT, REPO_SIZE, TEXT_SIZE, list_key, repo_header_line,
+    row_background,
+};
 use crate::settings::Settings;
 use crate::text::{FAMILY, SANS};
 use crate::theme::UiTheme;
 
-/// In front of the row back to all repos in a workspace.
-const BACK_ARROW: &str = "←";
 /// Room for the message with the age under it.
 const COMMIT_ROW_HEIGHT: f32 = 40.;
 /// Branch and Local changes have one line, so they sit close to the slices under them.
@@ -25,11 +26,11 @@ const ROW_HEIGHT: f32 = 26.;
 /// Rows laid out past the visible ones, so scrolling doesn't show them appear.
 const OVERDRAW: f32 = 200.;
 const AGE_SIZE: f32 = 12.;
+/// As in the file tree.
+const CHEVRON_SIZE: f32 = 16.;
 const LANE_WIDTH: f32 = 16.;
 const LINE_WIDTH: f32 = 2.;
 const DOT_SIZE: f32 = 8.;
-/// The cursor's outline. The line reaches across it, so it stays connected between rows.
-const CURSOR_OUTLINE: f32 = 1.;
 /// Per level, so the slices sit one lane in under Branch.
 const INDENT: f32 = LANE_WIDTH;
 
@@ -72,8 +73,8 @@ impl CommitList {
         cx.notify();
     }
 
-    /// After anything that can change the rows: a read, a new size, or a selection that goes into
-    /// or out of a repo in a workspace. Every row is measured again, from where the list was scrolled.
+    /// After anything that can change the rows: a read, a new size, or a selection of another
+    /// repo in a workspace. Every row is measured again, from where the list was scrolled.
     fn measure_rows(&mut self) {
         let scroll_top = self.rows.logical_scroll_top();
         self.rows
@@ -99,11 +100,11 @@ impl CommitList {
         self.selected(selected, cx);
     }
 
-    /// Going into or out of a repo in a workspace moves the selected row, so it is revealed where
-    /// it is now.
+    /// Closing or opening a repo in a workspace moves the rows, so the selected one is revealed
+    /// where it is now.
     fn selected(&mut self, selected: Option<Selected>, cx: &mut Context<Self>) {
+        self.measure_rows();
         if let Some(selected) = selected {
-            self.measure_rows();
             cx.emit(SelectRow(selected));
         }
         if let Some(row) = self.commits.selected_row() {
@@ -121,7 +122,7 @@ impl CommitList {
             ListKey::Down => self.commits.move_cursor(true),
             ListKey::Up => self.commits.move_cursor(false),
             ListKey::Select => {
-                let selected = self.commits.select_at_cursor();
+                let selected = self.commits.activate_at_cursor();
                 return self.selected(selected, cx);
             }
         };
@@ -168,8 +169,24 @@ impl CommitList {
             .pl(s(PAD_LEFT + indent))
             .pr(s(PAD_RIGHT))
             .whitespace_nowrap();
-        selection_and_cursor(row, selected, self.commits.is_cursor(i), focused, &palette)
-            .child(self.graph(i, selected, scale_factor, &theme))
+        // A repo in a workspace is a header, as in the file tree, and All repos is one of them
+        let is_repo = self.commits.repo_open(i).is_some()
+            || matches!(self.commits.row(i), CommitRow::AllRepos);
+        let background = row_background(selected, self.commits.is_cursor(i), focused, &palette)
+            .or(is_repo.then_some(palette.file_header));
+        let font_family = if is_repo { SANS } else { font_family };
+        row.when_some(background, |row, background| row.bg(background))
+            .when(is_repo, |row| {
+                row.relative()
+                    .text_color(palette.secondary)
+                    .text_size(s(REPO_SIZE))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(repo_header_line(&palette, self.scale))
+            })
+            .when(self.commits.is_workspace(), |row| {
+                row.child(self.chevron_slot(i, cx))
+            })
+            .child(self.graph(i, background, scale_factor, &theme))
             .child(
                 div()
                     .flex_1()
@@ -187,17 +204,38 @@ impl CommitList {
                     }),
             )
             .on_click(cx.listener(move |this, _, _, cx| {
-                let selected = this.commits.select(i);
+                let selected = this.commits.activate(i);
                 this.selected(selected, cx)
             }))
     }
 
-    /// An arrow back to all repos, and the branch icon on Branch. Under Branch one line through the slices, with a dot per commit, and a
+    /// At the left of every row in a workspace, so the rows line up. Only a repo has the chevron,
+    /// and a click on it leaves the selection and the scroll as they are.
+    fn chevron_slot(&self, i: usize, cx: &mut Context<Self>) -> Stateful<Div> {
+        let size = px(CHEVRON_SIZE * self.scale);
+        let slot = div().id(("chevron", i)).flex_none().size(size);
+        let Some(open) = self.commits.repo_open(i) else {
+            return slot;
+        };
+        // Explicitly Embedded, otherwise GPUI reads the path as a URI and fetches it over HTTP
+        let chevron = ImageSource::Resource(Resource::Embedded(chevron_icon(open).into()));
+        slot.cursor_pointer()
+            .child(img(chevron).size(size))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.commits.toggle_repo(i);
+                this.measure_rows();
+                cx.notify();
+            }))
+    }
+
+    /// The folder icon on All repos, and the branch icon on Branch. Under Branch one line through the
+    /// slices, with a dot per commit, and a
     /// ring for Local changes. The ring is filled with the row's background, so it covers the line.
     ///
     /// GPUI rounds the layout to device pixels, so the line and the dot are whole device pixels
     /// with the lane's parity. Otherwise they are rounded apart and the line is off the dot's center.
-    fn graph(&self, i: usize, selected: bool, scale_factor: f32, theme: &UiTheme) -> Div {
+    fn graph(&self, i: usize, background: Option<Hsla>, scale_factor: f32, theme: &UiTheme) -> Div {
         let s = |v: f32| px(v * self.scale);
         let device = |v: f32| (v * self.scale * scale_factor).round().max(1.);
         let lane_width = device(LANE_WIDTH);
@@ -217,14 +255,15 @@ impl CommitList {
             .justify_center();
         let row = self.commits.row(i);
         let palette = theme.palette;
-        match row {
-            CommitRow::AllRepos => return lane.text_color(palette.muted).child(BACK_ARROW),
-            CommitRow::Branch(_) => {
-                // Explicitly Embedded, otherwise GPUI reads `branch.svg` as a URI and fetches it over HTTP
-                let icon = ImageSource::Resource(Resource::Embedded(branch_icon().into()));
-                return lane.child(img(icon).size(s(LANE_WIDTH)));
-            }
-            CommitRow::LocalChanges | CommitRow::Commit(_) => {}
+        let icon = match row {
+            CommitRow::AllRepos => Some(folder_icon()),
+            CommitRow::Branch(_) => Some(branch_icon()),
+            CommitRow::LocalChanges | CommitRow::Commit(_) => None,
+        };
+        if let Some(icon) = icon {
+            // Explicitly Embedded, otherwise GPUI reads the path as a URI and fetches it over HTTP
+            let icon = ImageSource::Resource(Resource::Embedded(icon.into()));
+            return lane.child(img(icon).size(s(LANE_WIDTH)));
         }
         let color = theme.commit_graph;
         let line = || {
@@ -234,8 +273,8 @@ impl CommitList {
                 .w(logical(line_width))
                 .bg(color)
         };
-        let up = || line().top(px(-CURSOR_OUTLINE)).bottom(relative(0.5));
-        let down = || line().top(relative(0.5)).bottom(px(-CURSOR_OUTLINE));
+        let up = || line().top_0().bottom(relative(0.5));
+        let down = || line().top(relative(0.5)).bottom_0();
         let is_commit = matches!(row, CommitRow::Commit(_));
         let dot = div().size(logical(dot_size)).rounded_full().map(|dot| {
             if is_commit {
@@ -243,11 +282,7 @@ impl CommitList {
             } else {
                 dot.border(s(LINE_WIDTH))
                     .border_color(palette.added_pill.text)
-                    .bg(if selected {
-                        palette.selected
-                    } else {
-                        palette.surface
-                    })
+                    .bg(background.unwrap_or(palette.surface))
             }
         });
         lane.when(is_commit, |lane| lane.child(up()))

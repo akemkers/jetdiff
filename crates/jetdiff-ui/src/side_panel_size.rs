@@ -1,5 +1,5 @@
-//! The size of the side panel, dragged with the mouse. The width follows the content until it is dragged
-//! at the right edge. The height of a section at the bottom of the side panel is dragged at its top edge.
+//! The size of the side panel, dragged with the mouse. The width fits the content it opened with until
+//! it is dragged at the right edge. The height of a section at the bottom of the side panel is dragged at its top edge.
 
 use gpui::{Context, Div, DragMoveEvent, prelude::*, px};
 
@@ -21,20 +21,28 @@ struct HeightDrag;
 /// Unscaled, so the width follows the zoom.
 #[derive(Default)]
 pub struct SidePanelWidth {
-    /// Set with the mouse. `None` follows the content.
+    /// Set with the mouse. `None` fits the content.
     manual: Option<f32>,
+    /// What the content needed when there first was any. Kept, so the side panel doesn't change
+    /// width when a selection shows other files.
+    fitted: Option<f32>,
 }
 
 impl SidePanelWidth {
-    pub fn resolve(&self, content: f32, window: f32) -> f32 {
+    /// `content` is `None` while there is nothing to fit.
+    pub fn resolve(&mut self, content: Option<f32>, window: f32) -> f32 {
+        self.fitted = self.fitted.or(content);
         match self.manual {
             Some(w) => w.min(window * MAX_FRACTION),
-            None => content.min(window * MAX_AUTO_FRACTION),
+            None => self
+                .fitted
+                .unwrap_or(MIN_WIDTH)
+                .min(window * MAX_AUTO_FRACTION),
         }
         .max(MIN_WIDTH)
     }
 
-    /// The handle at the edge. A double click goes back to following the content. `get` gives the width
+    /// The handle at the edge. A double click fits the content as it is now. `get` gives the width
     /// and the zoom from the view's state.
     pub fn attach<T: 'static>(
         side_panel: Div,
@@ -56,7 +64,7 @@ impl SidePanelWidth {
                     WidthDrag,
                     cx,
                     |_, _| {},
-                    move |this, _| get(this).0.manual = None,
+                    move |this, _| *get(this).0 = SidePanelWidth::default(),
                 )
                 .top_0()
                 .bottom_0()
@@ -123,13 +131,21 @@ mod tests {
 
     #[test]
     fn width_within_limits() {
-        let auto = SidePanelWidth::default();
-        assert_eq!(auto.resolve(350., 1000.), 350.);
-        assert_eq!(auto.resolve(600., 1000.), 400.);
-        assert_eq!(auto.resolve(50., 1000.), MIN_WIDTH);
-        let manual = SidePanelWidth { manual: Some(700.) };
-        assert_eq!(manual.resolve(300., 1000.), 700.);
-        assert_eq!(manual.resolve(300., 500.), 400.);
+        let auto = |content| SidePanelWidth::default().resolve(Some(content), 1000.);
+        assert_eq!(auto(350.), 350.);
+        assert_eq!(auto(600.), 400.);
+        assert_eq!(auto(50.), MIN_WIDTH);
+        // Other content later doesn't change the width
+        let mut fitted = SidePanelWidth::default();
+        assert_eq!(fitted.resolve(None, 1000.), MIN_WIDTH);
+        assert_eq!(fitted.resolve(Some(350.), 1000.), 350.);
+        assert_eq!(fitted.resolve(Some(390.), 1000.), 350.);
+        let mut manual = SidePanelWidth {
+            manual: Some(700.),
+            fitted: None,
+        };
+        assert_eq!(manual.resolve(Some(300.), 1000.), 700.);
+        assert_eq!(manual.resolve(Some(300.), 500.), 400.);
     }
 
     #[test]

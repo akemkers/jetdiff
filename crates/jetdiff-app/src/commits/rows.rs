@@ -1,5 +1,7 @@
 //! The rows of the commit list, laid out from the repos' histories and what is selected.
 
+use std::collections::HashSet;
+
 use jetdiff_git::Commit;
 
 use super::RepoHistory;
@@ -16,7 +18,7 @@ pub(super) struct Row {
 }
 
 pub(super) enum RowKind {
-    /// Back from one repo to every repo in a workspace.
+    /// Branch in every repo of a workspace.
     AllRepos,
     /// The branch name, or `BRANCH`. In a workspace with the repo's name in front.
     Branch(String),
@@ -35,28 +37,36 @@ pub(super) fn repo_rows(history: &RepoHistory) -> Vec<Row> {
     rows
 }
 
-/// While every repo is shown, one row per repo with changes, to go into it. In a repo, a row back
-/// to every repo, and the repo's Branch with its slices under it. Only own commits, since a
-/// workspace is about the branches.
-pub(super) fn workspace_rows(histories: &[RepoHistory], selected: &Selected) -> Vec<Row> {
-    let Some(repo) = selected.repo() else {
-        return histories
-            .iter()
-            .filter(|history| history.has_changes != Some(false))
-            .map(|history| branch_row(history, workspace_label(history), 0))
-            .collect();
-    };
+/// All repos at the top, then one row per repo with changes, with its slices under it unless the
+/// repo is closed. Only own commits, since a workspace is about the branches.
+pub(super) fn workspace_rows(
+    histories: &[RepoHistory],
+    selected: &Selected,
+    closed_repos: &HashSet<String>,
+) -> Vec<Row> {
+    let repos: Vec<&RepoHistory> = histories
+        .iter()
+        .filter(|history| {
+            history.has_changes != Some(false) || history.name.as_deref() == selected.repo()
+        })
+        .collect();
+    if repos.is_empty() {
+        return Vec::new();
+    }
     let mut rows = vec![Row {
         kind: RowKind::AllRepos,
         selected: Selected::branch(),
         indent: 0,
     }];
-    if let Some(history) = histories
-        .iter()
-        .find(|history| history.name.as_deref() == Some(repo))
-    {
+    for history in repos {
         rows.push(branch_row(history, workspace_label(history), 0));
-        rows.extend(slice_rows(history, 1));
+        let closed = history
+            .name
+            .as_ref()
+            .is_some_and(|name| closed_repos.contains(name));
+        if !closed {
+            rows.extend(slice_rows(history, 1));
+        }
     }
     rows
 }

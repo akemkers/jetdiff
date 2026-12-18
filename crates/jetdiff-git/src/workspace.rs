@@ -14,8 +14,9 @@ pub fn workspace_repos(dir: &Path) -> Option<Vec<PathBuf>> {
         .ok()?
         .filter_map(|entry| entry.ok())
         .map(|entry| entry.path())
-        // `.git` is a folder in a repo and a file in a worktree
-        .filter(|path| path.is_dir() && path.join(".git").exists())
+        // `.git` is a folder in a repo and a file in a worktree. One git can't read, like a worktree
+        // whose repo is gone, is left out so it doesn't fail the others
+        .filter(|path| path.is_dir() && path.join(".git").exists() && toplevel(path).is_ok())
         .collect();
     repos.sort();
     (!repos.is_empty()).then_some(repos)
@@ -31,6 +32,8 @@ mod tests {
         let workspace = std::env::temp_dir().join(format!("jetdiff-git-ws-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&workspace);
         std::fs::create_dir_all(workspace.join("not-a-repo")).unwrap();
+        std::fs::create_dir_all(workspace.join("broken")).unwrap();
+        std::fs::write(workspace.join("broken/.git"), "gitdir: /gone\n").unwrap();
         let b = TempRepo::at(workspace.join("b"));
         let a = TempRepo::at(workspace.join("a"));
         assert_eq!(

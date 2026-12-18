@@ -29,8 +29,8 @@ const MIN_COMMITS_HEIGHT: u16 = 3;
 const BRANCH_MARK: &str = " ⎇ ";
 /// Stands for the branch icon on a repo in the file tree without a Nerd Font.
 const REPO_MARK: &str = "⎇ ";
-/// In front of the row back to all repos in a workspace.
-const BACK_MARK: &str = " ← ";
+/// Stands for the folder icon on All repos in a workspace without a Nerd Font.
+const ALL_REPOS_MARK: &str = " ▣ ";
 
 /// The columns in a row in the tree: margin, indent per level, the arrow in front of a folder (or the same
 /// space in front of a file), and the edge to the right of the side panel.
@@ -161,15 +161,19 @@ impl SidePanel {
 
     /// Selects the commit next to the selected one, also without focus.
     pub fn step_commit(&mut self, down: bool) -> Option<Selected> {
-        let row = self.commits.as_ref()?.row_next_to_selected(down);
-        self.select_commit(row)
+        let commits = self.commits.as_mut()?;
+        let selected = commits.select(commits.row_next_to_selected(down));
+        if let Some(row) = commits.selected_row() {
+            self.commit_rows.reveal(row);
+        }
+        selected
     }
 
-    /// `Some` when the selection changed. Going into or out of a repo in a workspace moves the
-    /// selected row, so it is revealed where it is now.
+    /// A click on the row. `Some` when the selection changed. Closing or opening a repo in a
+    /// workspace moves the selected row, so it is revealed where it is now.
     pub fn select_commit(&mut self, row: usize) -> Option<Selected> {
         let commits = self.commits.as_mut()?;
-        let selected = commits.select(row);
+        let selected = commits.activate(row);
         if let Some(row) = commits.selected_row() {
             self.commit_rows.reveal(row);
         }
@@ -178,7 +182,7 @@ impl SidePanel {
 
     pub fn select_commit_at_cursor(&mut self) -> Option<Selected> {
         let commits = self.commits.as_mut()?;
-        let selected = commits.select_at_cursor();
+        let selected = commits.activate_at_cursor();
         if let Some(row) = commits.selected_row() {
             self.commit_rows.reveal(row);
         }
@@ -447,9 +451,25 @@ impl SidePanel {
                 ..list.area
             };
             let mut spans = vec![Span::raw(" ".repeat(INDENT * commits.indent(i)))];
+            // At the left of every row in a workspace, so the rows line up
+            if commits.is_workspace() {
+                spans.push(Span::styled(
+                    match commits.repo_open(i) {
+                        Some(true) => " ▾",
+                        Some(false) => " ▸",
+                        None => "  ",
+                    },
+                    dim,
+                ));
+            }
             match commits.row(i) {
                 CommitRow::AllRepos => {
-                    spans.extend([Span::styled(BACK_MARK, graph), Span::raw(ALL_REPOS)]);
+                    if self.icons {
+                        spans.extend([Span::raw(" "), icon(folder_icon())]);
+                    } else {
+                        spans.push(Span::styled(ALL_REPOS_MARK, graph));
+                    }
+                    spans.push(Span::raw(ALL_REPOS));
                 }
                 CommitRow::Branch(label) => {
                     if self.icons {

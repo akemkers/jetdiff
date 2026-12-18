@@ -419,9 +419,12 @@ impl Drop for Workspace {
 fn a_workspace_shows_every_repo_in_one_file_tree() {
     let workspace = Workspace::new("tree");
     let (mut source, commits) = workspace.open();
-    assert!(matches!(commits.row(0), CommitRow::Branch("api · feature")));
-    assert!(matches!(commits.row(1), CommitRow::Branch("web · main")));
-    assert_eq!(commits.len(), 2);
+    assert!(matches!(commits.row(0), CommitRow::AllRepos));
+    assert!(matches!(commits.row(1), CommitRow::Branch("api · feature")));
+    // Each repo has its slices under it, and web has no commits of its own
+    let web = commits.len() - 2;
+    assert!(matches!(commits.row(web), CommitRow::Branch("web · main")));
+    assert!(matches!(commits.row(web + 1), CommitRow::LocalChanges));
     assert_eq!(paths(&source), ["api/a.rs", "api/b.rs", "web/c.ts"]);
     let c = position(&source, "web/c.ts");
     assert!(matches!(source.load(c), Show::Diff(shown) if shown.paths[1] == "web/c.ts"));
