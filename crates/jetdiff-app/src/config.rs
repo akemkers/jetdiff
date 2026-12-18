@@ -9,6 +9,7 @@ pub use edit::ConfigEdit;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+use jetdiff_viewmodel::ThemeName;
 use jetdiff_viewmodel::metrics::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
@@ -18,6 +19,8 @@ const TEMPLATE: &str = include_str!("config.toml");
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Config {
+    #[serde(deserialize_with = "theme")]
+    pub theme: ThemeName,
     #[serde(deserialize_with = "font_size")]
     pub font_size: f32,
     pub fold_unchanged: bool,
@@ -99,6 +102,20 @@ fn font_size<'de, D: Deserializer<'de>>(d: D) -> Result<f32, D::Error> {
     }
 }
 
+/// The themes before there was one built-in theme are read as the default, so their configs still load.
+const OLD_THEMES: [&str; 3] = ["catppuccin-mocha", "jetbrains-dark", "jetbrains-light"];
+
+fn theme<'de, D: Deserializer<'de>>(deserializer: D) -> Result<ThemeName, D::Error> {
+    let key = String::deserialize(deserializer)?;
+    if OLD_THEMES.contains(&key.as_str()) {
+        return Ok(ThemeName::Default);
+    }
+    ThemeName::ALL
+        .into_iter()
+        .find(|name| name.key() == key)
+        .ok_or_else(|| D::Error::custom("must be default or christmas"))
+}
+
 fn diff_mode<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
     match String::deserialize(deserializer)?.as_str() {
         "split" => Ok(false),
@@ -127,11 +144,12 @@ fn path() -> Option<PathBuf> {
 mod tests {
     use super::*;
 
-    const OK: &str = "font_size = 16\nfold_unchanged = false\ndiff_mode = \"unified\"\n[side_panel]\nopen = true\n[terminal]\nicons = false\nsmooth_scroll = false\n";
+    const OK: &str = "theme = \"christmas\"\nfont_size = 16\nfold_unchanged = false\ndiff_mode = \"unified\"\n[side_panel]\nopen = true\n[terminal]\nicons = false\nsmooth_scroll = false\n";
 
     #[test]
     fn template_is_valid() {
         let config = parse(TEMPLATE).unwrap();
+        assert_eq!(config.theme, ThemeName::Default);
         assert_eq!(config.font_size, 14.);
         assert!(config.fold_unchanged);
         assert!(!config.unified);
@@ -143,6 +161,7 @@ mod tests {
     #[test]
     fn reads_all_settings() {
         let config = parse(OK).unwrap();
+        assert_eq!(config.theme, ThemeName::Christmas);
         assert_eq!(config.font_size, 16.);
         assert!(!config.fold_unchanged);
         assert!(config.unified);
@@ -158,6 +177,16 @@ mod tests {
     }
 
     #[test]
+    fn old_themes_are_the_default_and_unknown_themes_an_error() {
+        for old in OLD_THEMES {
+            let config = parse(&OK.replace("christmas", old)).unwrap();
+            assert_eq!(config.theme, ThemeName::Default);
+        }
+        let err = parse(&OK.replace("christmas", "easter")).unwrap_err();
+        assert!(err.contains("must be default or christmas"), "{err}");
+    }
+
+    #[test]
     fn font_size_outside_limits_is_an_error() {
         let err = parse(&OK.replace("16", "41")).unwrap_err();
         assert!(err.contains("must be between 8 and 40"), "{err}");
@@ -166,8 +195,8 @@ mod tests {
 
     #[test]
     fn unknown_keys_are_ignored() {
-        let old_theme = format!("theme = \"jetbrains-light\"\n{OK}");
-        assert_eq!(parse(&old_theme).unwrap(), parse(OK).unwrap());
+        let removed = format!("dark = true\n{OK}");
+        assert_eq!(parse(&removed).unwrap(), parse(OK).unwrap());
         assert_eq!(
             parse(&format!("{OK}is_open = true\n")).unwrap(),
             parse(OK).unwrap()

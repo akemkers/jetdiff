@@ -88,6 +88,7 @@ Click **Settings** at the bottom of the GUI or press `Cmd+,` (`Ctrl+,` on Linux)
 In `~/.config/jetdiff/config.toml`, or `$XDG_CONFIG_HOME/jetdiff/config.toml`. The file is created the first time jetdiff starts, with the defaults:
 
 ```toml
+theme = "default"        # or "christmas"
 font_size = 14             # between 8 and 40, Cmd-0 goes back to this
 fold_unchanged = true      # false shows the whole file
 diff_mode = "split"        # or "unified", v switches while the app is running

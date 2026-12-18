@@ -45,5 +45,5 @@ pub use scroll_animator::ScrollAnimator;
 pub use split_share::SplitShare;
 pub use split_text_width::split_text_width;
 pub use state::{DiffState, Horizontal, Outcome};
-pub use theme::{Rgba, SyntaxStyle, Theme};
+pub use theme::{Rgba, SyntaxStyle, Theme, ThemeName};
 pub use unified::{Row, RowLayout, UnifiedDiff, UnifiedState};

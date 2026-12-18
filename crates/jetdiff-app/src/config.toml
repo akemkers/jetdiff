@@ -1,5 +1,8 @@
 # Settings for jetdiff.
 
+# default or christmas.
+theme = "default"
+
 # Between 8 and 40. Cmd-0 goes back to this.
 font_size = 14
 

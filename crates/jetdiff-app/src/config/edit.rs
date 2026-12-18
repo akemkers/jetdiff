@@ -58,6 +58,9 @@ impl ConfigEdit {
             .parse::<DocumentMut>()
             .map_err(|e| e.to_string())?;
         let before = &self.initial;
+        if before.theme != config.theme {
+            replace(&mut document["theme"], config.theme.key());
+        }
         if before.font_size != config.font_size {
             let size = config.font_size;
             let value = if size.fract() == 0. {
@@ -169,6 +172,7 @@ fn write_file(path: &Path, text: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jetdiff_viewmodel::ThemeName;
 
     #[test]
     fn command_needs_a_program_and_string_arguments() {
@@ -184,6 +188,7 @@ mod tests {
         fs::write(&path, "# custom\nfont_size = 17 # zoom\nunknown = 5\n").unwrap();
         let edit = ConfigEdit::read(path.clone()).unwrap();
         let mut config = edit.initial().clone();
+        config.theme = ThemeName::Christmas;
         config.font_size = 18.;
         config.side_panel.open = true;
         config.terminal.icons = false;

@@ -8,7 +8,7 @@ use jetdiff_app::Config;
 
 pub fn run(content: Content, title: &str, config: Config) -> Result<(), String> {
     let settings = Settings {
-        theme: Theme::built_in(),
+        theme: Theme::new(config.theme),
         unified: config.unified,
         fold_unchanged: config.fold_unchanged,
         side_panel_open: config.side_panel.open,

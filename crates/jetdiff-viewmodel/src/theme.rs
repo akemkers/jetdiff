@@ -1,6 +1,7 @@
-//! The one built-in theme: the colors of the diff and its syntax, and the palette around it.
+//! The built-in themes: the colors of the diff and its syntax, and the palette around it.
 
 mod built_in;
+mod christmas;
 mod diff_colors;
 mod palette;
 mod syntax_style;
@@ -55,7 +56,42 @@ pub struct Theme {
     syntax: [SyntaxStyle; Token::ALL.len()],
 }
 
+/// The themes to choose from in the config. All are dark, since the icons are.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum ThemeName {
+    #[default]
+    Default,
+    Christmas,
+}
+
+impl ThemeName {
+    pub const ALL: [Self; 2] = [Self::Default, Self::Christmas];
+
+    /// The value in the config file.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Default => "default",
+            Self::Christmas => "christmas",
+        }
+    }
+
+    /// The name in the settings dialog.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Default => "Default",
+            Self::Christmas => "Christmas",
+        }
+    }
+}
+
 impl Theme {
+    pub fn new(name: ThemeName) -> Self {
+        match name {
+            ThemeName::Default => Self::built_in(),
+            ThemeName::Christmas => Self::christmas(),
+        }
+    }
+
     pub fn diff(&self, kind: HunkKind) -> &DiffColors {
         match kind {
             HunkKind::Added => &self.added,

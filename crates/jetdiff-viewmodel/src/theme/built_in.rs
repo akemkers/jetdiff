@@ -1,4 +1,4 @@
-//! The built-in theme. The diff is Catppuccin Mocha (no italics) from `catppuccin/jetbrains`
+//! The default theme. The diff is Catppuccin Mocha (no italics) from `catppuccin/jetbrains`
 //! (`editor.tera`, `ui.theme.tera`), with mixed colors computed in advance, like
 //! `color | mix(color=base, amount=a)`. The palette is from the walkthrough's design.
 

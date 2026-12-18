@@ -29,7 +29,7 @@ impl Settings {
     /// the views, which is jetdiff's own only in the jetdiff app.
     pub fn new(config: &Config, version: &'static str) -> Self {
         Self {
-            theme: UiTheme::new(&Theme::built_in()),
+            theme: UiTheme::new(&Theme::new(config.theme)),
             font_size: config.font_size,
             fold_unchanged: config.fold_unchanged,
             unified: config.unified,

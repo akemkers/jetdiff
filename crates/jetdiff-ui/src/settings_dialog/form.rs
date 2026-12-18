@@ -2,6 +2,7 @@
 
 use gpui::{App, Context, Div, Keystroke, div, prelude::*, px};
 use jetdiff_app::{Config, config::ConfigEdit};
+use jetdiff_viewmodel::ThemeName;
 use jetdiff_viewmodel::metrics::{MAX_FONT_SIZE, MIN_FONT_SIZE};
 
 use super::{
@@ -121,6 +122,18 @@ impl Form {
             .flex_col()
             .flex_none()
             .gap_2()
+            .child(choice(
+                "Theme",
+                self.draft.theme == ThemeName::Christmas,
+                ThemeName::ALL.map(ThemeName::label),
+                |config, christmas| {
+                    config.theme = if christmas {
+                        ThemeName::Christmas
+                    } else {
+                        ThemeName::Default
+                    }
+                },
+            ))
             .child(row("Font size", font))
             .child(choice(
                 "Diff mode",
