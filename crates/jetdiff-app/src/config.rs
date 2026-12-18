@@ -3,6 +3,9 @@
 //! keys the file is missing, so older files work after new settings are added. Unknown keys are
 //! ignored, so they also work after a setting is removed.
 
+mod edit;
+pub use edit::ConfigEdit;
+
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +16,7 @@ use toml::{Table, Value};
 
 const TEMPLATE: &str = include_str!("config.toml");
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Config {
     #[serde(deserialize_with = "font_size")]
     pub font_size: f32,
@@ -25,19 +28,19 @@ pub struct Config {
     pub terminal: Terminal,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Walkthrough {
     pub command: Vec<String>,
     pub model: String,
     pub language: String,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct SidePanel {
     pub open: bool,
 }
 
-#[derive(Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Terminal {
     pub icons: bool,
     pub smooth_scroll: bool,

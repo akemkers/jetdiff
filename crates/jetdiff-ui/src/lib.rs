@@ -18,6 +18,8 @@ mod list;
 mod notification_slot_view;
 mod repo_view;
 mod settings;
+mod settings_dialog;
+pub use settings_dialog::SettingsHost;
 mod side_panel_size;
 #[cfg(test)]
 mod temp_repo;

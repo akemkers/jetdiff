@@ -81,6 +81,8 @@ The model, the language and the `claude` command are in the [settings](#settings
 
 ## Settings
 
+Click **Settings** at the bottom of the GUI or press `Cmd+,` (`Ctrl+,` on Linux). Save with Enter or cancel with Esc. Changes apply the next time you start jetdiff.
+
 In `~/.config/jetdiff/config.toml`, or `$XDG_CONFIG_HOME/jetdiff/config.toml`. The file is created the first time jetdiff starts, with the defaults:
 
 ```toml

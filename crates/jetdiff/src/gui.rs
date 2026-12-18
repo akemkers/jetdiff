@@ -4,7 +4,9 @@ use gpui::{
     App, AppContext, Bounds, Context, Focusable, Render, WindowBounds, WindowOptions, px, size,
 };
 use jetdiff_app::Config;
-use jetdiff_ui::{Assets, FilePairView, Quit, RepoView, Settings, key_bindings, load_font};
+use jetdiff_ui::{
+    Assets, FilePairView, Quit, RepoView, Settings, SettingsHost, key_bindings, load_font,
+};
 
 use crate::Content;
 
@@ -57,7 +59,7 @@ fn open<V: Render + Focusable>(
         |window, cx| {
             let view = cx.new(build);
             window.focus(&view.focus_handle(cx), cx);
-            view
+            cx.new(|cx| SettingsHost::new(view, cx))
         },
     );
     cx.spawn(async move |_| window.await.expect("could not open window"))
