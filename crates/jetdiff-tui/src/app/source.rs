@@ -8,7 +8,6 @@ use jetdiff_app::{
     Applied, Commits, FilePair, Notification, ReadJob, RepoRead, RepoSource, RollbackRequest,
     Selected, Show, Watcher,
 };
-use jetdiff_files::ChangedFile;
 
 use crate::Settings;
 use crate::side_panel::SidePanel;
@@ -89,10 +88,6 @@ impl Repository {
 
     pub(super) fn selected(&self) -> Option<usize> {
         self.selected
-    }
-
-    pub(super) fn shown(&self) -> Option<&ChangedFile> {
-        self.repo_source.shown()
     }
 
     pub(super) fn side_panel(&self) -> &SidePanel {

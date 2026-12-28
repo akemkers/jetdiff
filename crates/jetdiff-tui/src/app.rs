@@ -259,13 +259,9 @@ impl App {
             Event::Key(k) if k.kind != KeyEventKind::Release => self.key(to_key(k)),
             Event::Mouse(m) => {
                 match m.kind {
-                    MouseEventKind::Down(MouseButton::Left) => self.click(m.column, m.row),
-                    MouseEventKind::Drag(MouseButton::Left)
-                        if self.diff.is_dragging_diff_divider() =>
-                    {
-                        self.diff.drag_diff_divider(m.column)
-                    }
-                    MouseEventKind::Up(MouseButton::Left) => self.diff.release_diff_divider(),
+                    MouseEventKind::Down(MouseButton::Left) => self.click(m.column, m.row)?,
+                    MouseEventKind::Drag(MouseButton::Left) => self.drag(m.column),
+                    MouseEventKind::Up(MouseButton::Left) => self.release(),
                     MouseEventKind::ScrollDown => self.wheel(m.column, m.row, true),
                     MouseEventKind::ScrollUp => self.wheel(m.column, m.row, false),
                     _ => {}
@@ -397,17 +393,24 @@ impl App {
             && self.side_panel_area.contains((x, y).into())
     }
 
-    fn click(&mut self, x: u16, y: u16) {
+    fn click(&mut self, x: u16, y: u16) -> io::Result<()> {
+        let now = Instant::now();
         if !self.side_panel_contains(x, y) {
             self.focus = Focus::Diff;
-            self.diff.click(x, y, Instant::now());
-            return;
+            let effect = self.diff.click(x, y, now);
+            if let Some(repo) = self.source.repository_mut() {
+                repo.side_panel_mut().press_elsewhere();
+            }
+            return self.effect(effect);
         }
         self.diff.press_elsewhere();
         let Some(repo) = self.source.repository_mut() else {
-            return;
+            return Ok(());
         };
         let side_panel = repo.side_panel_mut();
+        if side_panel.grab_edge(x, now) {
+            return Ok(());
+        }
         match side_panel.click(y) {
             Some(Click::Heading(section)) => {
                 side_panel.toggle(section);
@@ -427,6 +430,24 @@ impl App {
                 self.select_in_commit_list(selected);
             }
             None => {}
+        }
+        Ok(())
+    }
+
+    fn drag(&mut self, x: u16) {
+        if self.diff.is_dragging_diff_divider() {
+            self.diff.drag_diff_divider(x);
+        } else if let Some(repo) = self.source.repository_mut()
+            && repo.side_panel().is_dragging_edge()
+        {
+            repo.side_panel_mut().drag_edge(x);
+        }
+    }
+
+    fn release(&mut self) {
+        self.diff.release_diff_divider();
+        if let Some(repo) = self.source.repository_mut() {
+            repo.side_panel_mut().release_edge();
         }
     }
 
@@ -474,12 +495,10 @@ impl App {
             main.x += self.side_panel_area.width;
             main.width -= self.side_panel_area.width;
         }
-        if let Some(file) = self
-            .source
-            .repository()
-            .and_then(|repository| repository.shown())
+        if self
+            .diff
+            .render_header(Rect { height: 1, ..main }, &theme, buf)
         {
-            widgets::header(&file.path, Rect { height: 1, ..main }, &theme, buf);
             main.y += 1;
             main.height = main.height.saturating_sub(1);
         }

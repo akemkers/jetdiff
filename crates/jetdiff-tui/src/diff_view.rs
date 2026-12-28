@@ -15,8 +15,9 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 
 use crate::WHEEL_ROWS;
-use crate::diff_divider_grab::DiffDividerGrab;
-use crate::{code_viewer, geometry};
+use crate::diff_header::{FileControl, FileControls};
+use crate::edge_grab::EdgeGrab;
+use crate::{code_viewer, diff_header, geometry};
 
 /// Longer than in GPUI, since whole rows need more time to look smooth.
 const NAV_ANIMATION_MS: f32 = 250.;
@@ -39,13 +40,15 @@ pub struct DiffView {
     fold_unchanged: bool,
     /// Left's share of the width in Split, for all files until jetdiff is closed.
     split_share: SplitShare,
-    diff_divider_grab: DiffDividerGrab,
+    diff_divider_grab: EdgeGrab,
     can_rollback: bool,
     overlay: OverlaySlot,
     paths: [String; 2],
     max_cols: usize,
     initialized: bool,
     area: Rect,
+    /// Where the file controls are, `None` when they are not shown.
+    file_controls_area: Option<Rect>,
 }
 
 impl DiffView {
@@ -65,12 +68,13 @@ impl DiffView {
             unified,
             fold_unchanged,
             split_share: SplitShare::default(),
-            diff_divider_grab: DiffDividerGrab::default(),
+            diff_divider_grab: EdgeGrab::default(),
             can_rollback: false,
             overlay: OverlaySlot::default(),
             paths,
             initialized: false,
             area: Rect::default(),
+            file_controls_area: None,
         }
     }
 
@@ -253,25 +257,36 @@ impl DiffView {
         self.scroll.step(now)
     }
 
-    /// A click on a closed fold opens it, as in GPUI.
-    pub fn click(&mut self, x: u16, y: u16, now: Instant) {
+    /// A click on a closed fold opens it, as in GPUI. Also takes clicks on the diff header.
+    pub fn click(&mut self, x: u16, y: u16, now: Instant) -> Option<Effect> {
         self.keys.reset();
         self.overlay.close();
-        if self.grab_diff_divider(x, y, now) || !self.area.contains((x, y).into()) {
-            return;
+        if self.grab_diff_divider(x, y, now) {
+            return None;
+        }
+        if let Some(control) = self
+            .file_controls_area
+            .and_then(|area| self.file_controls().at(area, x, y))
+        {
+            return match control {
+                FileControl::ToggleDiffMode => self.toggle_diff_mode(),
+                FileControl::ToggleFolds => self.execute(Command::ToggleFolds),
+            };
+        }
+        if !self.area.contains((x, y).into()) {
+            return None;
         }
         self.scroll.stop(self.mode.scroll_mut());
         let rows = self.rows();
         let layout = rows.folding.layout(1.);
         let screen = y - self.area.y;
-        let Some(row) = code_viewer::row_at(&layout, rows.scroll_y(), screen) else {
-            return;
-        };
+        let row = code_viewer::row_at(&layout, rows.scroll_y(), screen)?;
         let target = PointerTarget::Row(row);
         self.mode.click(target);
         if self.mode.fold_at(target).is_some() {
             self.execute(Command::FoldOpen);
         }
+        None
     }
 
     pub fn wheel(&mut self, down: bool) {
@@ -281,6 +296,27 @@ impl DiffView {
             self.mode
                 .wheel(None, if down { rows } else { -rows }, viewport);
             self.scroll.jump(self.mode.scroll());
+        }
+    }
+
+    /// `false` when no file is shown, and then there is no diff header.
+    pub fn render_header(&mut self, area: Rect, theme: &Theme, buf: &mut Buffer) -> bool {
+        let path = &self.paths[1];
+        if path.is_empty() {
+            self.file_controls_area = None;
+            return false;
+        }
+        let controls = self.file_controls();
+        self.file_controls_area =
+            diff_header::paint(path, self.mode.diff(), controls, area, theme, buf);
+        true
+    }
+
+    fn file_controls(&self) -> FileControls {
+        FileControls {
+            unified: self.mode.is_unified(),
+            can_split: self.mode.diff().can_split(),
+            fold_unchanged: self.fold_unchanged,
         }
     }
 

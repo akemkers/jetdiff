@@ -5,7 +5,7 @@ use std::time::Instant;
 use jetdiff_viewmodel::SplitShare;
 
 use super::DiffView;
-use crate::diff_divider_grab::grab_offset;
+use crate::edge_grab::grab_offset;
 use crate::geometry;
 
 impl DiffView {

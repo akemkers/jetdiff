@@ -1,12 +1,13 @@
 //! The file tree and the commit list on the left.
 
+mod width;
+
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use jetdiff_app::{
     ALL_REPOS, CommitRow, Commits, Files, LOCAL_CHANGES, Selected, age, count_label, file_name,
 };
 use jetdiff_files::{FileStatus, RowKind};
-use jetdiff_viewmodel::columns::display_width;
 use jetdiff_viewmodel::{Key, KeyCode, Theme};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -16,11 +17,8 @@ use ratatui::text::{Line, Span};
 use crate::WHEEL_ROWS;
 use crate::color::color;
 use crate::icons::{Icon, branch_icon, file_icon, folder_icon};
+use width::SidePanelWidth;
 
-/// Width in columns.
-const MIN_WIDTH: u16 = 24;
-/// The automatic width never takes more than this of the window, as in GPUI.
-const MAX_AUTO_FRACTION: f32 = 0.4;
 /// The commit list's share of the height when both sections are open.
 const COMMITS_FRACTION: f32 = 0.4;
 const MIN_COMMITS_HEIGHT: u16 = 3;
@@ -99,6 +97,8 @@ pub struct SidePanel {
     pub files_open: bool,
     pub commits_open: bool,
     icons: bool,
+    width: SidePanelWidth,
+    area: Rect,
     file_rows: ListArea,
     commit_rows: ListArea,
     headings: [Option<u16>; 2],
@@ -118,6 +118,8 @@ impl SidePanel {
             files_open: true,
             commits_open: true,
             icons,
+            width: SidePanelWidth::default(),
+            area: Rect::default(),
             file_rows: ListArea::default(),
             commit_rows: ListArea::default(),
             headings: [None; 2],
@@ -189,42 +191,6 @@ impl SidePanel {
         selected
     }
 
-    /// The width the content needs, within the limits.
-    pub fn width(&self, window_width: u16) -> u16 {
-        let changed_files = self.files.changed_files();
-        let icon_width = if self.icons { 2 } else { 0 };
-        let widest = self
-            .files
-            .rows()
-            .iter()
-            .map(|row| {
-                let text = match &row.kind {
-                    RowKind::Dir {
-                        name, count, repo, ..
-                    } => {
-                        let mark = if *repo && !self.icons {
-                            display_width(REPO_MARK)
-                        } else {
-                            0
-                        };
-                        mark + display_width(name) + 1 + count_label(*count).len()
-                    }
-                    &RowKind::File(index) => {
-                        let file = &changed_files[index];
-                        let renamed = file
-                            .renamed_from_label()
-                            .map_or(0, |label| 1 + display_width(&label));
-                        display_width(file_name(&file.path)) + renamed
-                    }
-                };
-                LEFT_MARGIN + INDENT * row.depth + MARKER + icon_width + text + BORDER
-            })
-            .max()
-            .unwrap_or(0);
-        let max = (window_width as f32 * MAX_AUTO_FRACTION) as u16;
-        (widest as u16).clamp(MIN_WIDTH, max.max(MIN_WIDTH))
-    }
-
     pub fn click(&self, y: u16) -> Option<Click> {
         for (heading, section) in self.headings.iter().zip([Section::Files, Section::Commits]) {
             if *heading == Some(y) {
@@ -272,6 +238,7 @@ impl SidePanel {
         theme: &Theme,
         buf: &mut Buffer,
     ) {
+        self.area = area;
         let bg = color(theme.editor_bg);
         buf.set_style(area, Style::default().bg(bg).fg(color(theme.editor_fg)));
         let border = Rect {
