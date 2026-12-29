@@ -27,6 +27,9 @@ pub const WALKTHROUGH_KEYMAP_BAR: [Keys; 7] = [
 pub const WALKTHROUGH: Keys = (&["w"], "walkthrough");
 pub const WALKTHROUGH_HELP: Keys = (&["w"], "walkthrough, in steps");
 
+/// Aligned Split has one cursor for both sides, so the terminal leaves this out.
+pub const SIDES: Keys = (&["H", "L"], "Left/Right side");
+
 /// Zoom is on the secondary modifier, which is Cmd only on macOS.
 pub const ZOOM: Keys = if cfg!(target_os = "macos") {
     (&["⌘+", "⌘-", "⌘0"], "zoom")
@@ -45,7 +48,7 @@ pub const ALL: [(&str, &[Keys]); 4] = [
             (&["d", "u"], "half page"),
             (&["gg", "G"], "top and bottom"),
             (&["n", "p"], "next/previous hunk"),
-            (&["H", "L"], "Left/Right side"),
+            SIDES,
         ],
     ),
     (

@@ -1,7 +1,7 @@
-//! The path, the keymap bar, the notification, the help and the rollback dialog.
+//! The keymap bar, the notification, the help and the rollback dialog.
 
 use jetdiff_app::Notification;
-use jetdiff_app::help::{ALL, DIFF_KEYMAP_BAR, WALKTHROUGH, WALKTHROUGH_HELP, ZOOM};
+use jetdiff_app::help::{ALL, DIFF_KEYMAP_BAR, SIDES, WALKTHROUGH, WALKTHROUGH_HELP, ZOOM};
 use jetdiff_viewmodel::Theme;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -26,13 +26,6 @@ fn text_row(text: &str, style: Style, area: Rect, buf: &mut Buffer) {
         area.width.saturating_sub(1) as usize,
         style,
     );
-}
-
-pub fn header(path: &str, area: Rect, theme: &Theme, buf: &mut Buffer) {
-    let style = Style::default()
-        .fg(color(theme.editor_fg))
-        .bg(color(theme.editor_bg));
-    text_row(path, style, area, buf);
 }
 
 pub fn keymap_bar(area: Rect, theme: &Theme, buf: &mut Buffer) {
@@ -88,10 +81,9 @@ pub fn help(area: Rect, theme: &Theme, buf: &mut Buffer) {
     let mut lines = Vec::new();
     for (section, rows) in ALL {
         lines.push(Line::styled(section, title));
-        // A terminal can't zoom
         let rows = rows
             .iter()
-            .filter(|&&row| row != ZOOM && row != WALKTHROUGH_HELP);
+            .filter(|row| ![ZOOM, SIDES, WALKTHROUGH_HELP].contains(row));
         for (labels, description) in rows {
             let key = labels.join(" ");
             lines.push(Line::from(vec![
@@ -124,13 +116,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn help_leaves_out_zoom_since_a_terminal_cannot_zoom() {
+    fn help_leaves_out_keys_that_do_nothing_in_the_terminal() {
         let area = Rect::new(0, 0, 80, 40);
         let mut buf = Buffer::empty(area);
         help(area, &Theme::built_in(), &mut buf);
         let text: String = buf.content().iter().map(|cell| cell.symbol()).collect();
         assert!(text.contains("split/unified"));
         assert!(!text.contains("zoom"));
+        assert!(!text.contains("Left/Right side"));
     }
 
     #[test]

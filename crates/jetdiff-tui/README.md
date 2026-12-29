@@ -24,8 +24,10 @@ Differences from the GPUI view:
 
 - Split is Aligned Split, without the diff divider and sync scroll
 - Split folds too, since both diff modes are rows. A closed fold is a row of `~`
+- The file controls are hidden when there is only room for the file name and the counts. `v` and `f` do the same
 - One side at a time, so `H` and `L` do nothing
-- No zoom and no scroll animation
+- No zoom
+- Smooth scroll moves in whole rows, and `smooth_scroll` turns it off
 - `y` copies with OSC 52, which works over SSH when the terminal supports it
 - The colors are truecolor
 - The file icons are Nerd Font characters in `icons.rs`, and `icons` turns them off
@@ -34,10 +36,11 @@ Differences from the GPUI view:
 graph TD
     app[app: the loop] --> diff[diff_view: DiffView]
     app --> side_panel[side_panel: tree and commits]
-    app --> widgets[widgets: path, keys, notification, help]
+    app --> widgets[widgets: keys, notification, help]
     app --> source[app/source: Source, Repository]
     source --> app_crate[jetdiff-app: RepoSource, FilePair, Watcher]
     app --> backend[backend: sends only the colors that change]
+    diff --> header[diff_header: path, counts and file controls]
     diff --> viewer[code_viewer: Split and Unified]
     viewer --> text[text: one line]
     viewer --> geometry[geometry: cells]
